@@ -64,11 +64,25 @@ jobs:
           cp "$APK" "dist/Lermine-1.0.${{ github.run_number }}.apk"
           ls -la dist
 
+      - name: Compiler une version 1.0.1 (pour l'essai de mise à jour)
+        env:
+          LERMINE_KEYSTORE_PASSWORD: ${{ secrets.LERMINE_KEYSTORE_PASSWORD }}
+        run: |
+          LERMINE_BUILD_NUMBER=1 gradle --no-daemon assembleRelease
+          mkdir -p dist-old
+          cp app/build/outputs/apk/release/app-release.apk dist-old/Lermine-1.0.1.apk
+
       - uses: actions/upload-artifact@v7
         with:
           name: apk
           path: dist/*.apk
           retention-days: 30
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk-old
+          path: dist-old/*.apk
+          retention-days: 7
 
   smoke:
     name: Essai sur un Android 8 émulé
@@ -127,3 +141,39 @@ jobs:
             --title "Lermine $VERSION" \
             --notes "Télécharger le fichier Lermine-$VERSION.apk ci-dessous, puis l'ouvrir sur le téléphone." \
             --latest
+
+  update-test:
+    name: Essai de la mise à jour automatique
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: apk-old
+          path: old
+
+      - name: Activer la virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Ancienne version vers la release publiée
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 26
+          target: default
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 .github/smoke_test.py update old/Lermine-1.0.1.apk 1.0.${{ github.run_number }}
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: update-logs
+          path: smoke/
+          if-no-files-found: ignore

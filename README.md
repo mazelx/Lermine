@@ -5,12 +5,21 @@ Usage privé. Aucune publicité, aucun compte, aucune donnée collectée.
 
 ## Installer ou mettre à jour
 
-1. Sur le téléphone, ouvrir https://github.com/mazelx/Lermine/releases/latest (se connecter au compte GitHub perso si demandé).
+1. Sur le téléphone, ouvrir https://github.com/mazelx/Lermine/releases/latest
 2. Toucher le fichier `Lermine-1.0.X.apk` pour le télécharger.
 3. Ouvrir le fichier téléchargé, puis autoriser l'installation depuis le navigateur si Android le demande.
 4. Toucher **Installer** (ou **Mettre à jour**). Les histoires déjà téléchargées sont conservées.
 
 L'APK est universel : le même fichier marche sur un Android récent et sur un Android 8.
+
+## Mises à jour
+
+À partir de la version 1.0.9, l'appli vérifie elle-même les nouvelles versions quand on ouvre le mode parent.
+1. Mode parent → encart « Mises à jour » → **Mettre à jour** (en Wi-Fi).
+2. La première fois seulement : **Autoriser**, activer l'interrupteur pour Lermine, revenir, puis **Mettre à jour**.
+3. Si Android le demande, toucher **Mettre à jour** / **Installer**. Sur Android 12 et plus, cette confirmation disparaît souvent à partir de la deuxième fois.
+
+Si le téléphone est épinglé sur Lermine, le désépingler avant de mettre à jour.
 
 ## Utilisation
 

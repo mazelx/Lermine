@@ -31,12 +31,14 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -59,6 +61,7 @@ import fr.famille.lermine.data.Feed
 import fr.famille.lermine.data.SavedEpisode
 import fr.famille.lermine.playback.PlayerConnection
 import fr.famille.lermine.playback.TimerMode
+import fr.famille.lermine.update.UpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,6 +97,7 @@ fun ParentScreen(
                 ) { Text("Mode enfant", maxLines = 1) }
             }
         }
+        item { UpdateCard(app) }
         item { StorageCard(app, state.saved.size) }
         item { TimerCard(app) }
 
@@ -147,12 +151,8 @@ fun ParentScreen(
             TextButton(onClick = onChangePin, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Changer le code parent") }
         }
         item {
-            val context = LocalContext.current
-            val version = remember {
-                runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
-            }
             Text(
-                "Lermine $version · aucune publicité, aucune donnée collectée",
+                "Aucune publicité, aucune donnée collectée.",
                 Modifier.padding(20.dp), fontSize = 13.sp, color = Color.Gray,
             )
         }
@@ -333,6 +333,61 @@ private fun AddFeed(app: LermineApp) {
         message?.let {
             Spacer(Modifier.height(6.dp))
             Text(it, fontSize = 14.sp)
+        }
+    }
+}
+
+@Composable
+private fun UpdateCard(app: LermineApp) {
+    val updater = app.updater
+    val state by updater.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { updater.checkIfStale() }
+    val version = updater.currentVersion
+
+    ParentCard {
+        Text("Mises à jour", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Spacer(Modifier.height(4.dp))
+        when (val s = state) {
+            UpdateState.Idle, UpdateState.Checking -> Text("Version $version · vérification…")
+            UpdateState.UpToDate -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Version $version · à jour ✓", Modifier.weight(1f))
+                TextButton(onClick = { scope.launch { updater.check() } }) { Text("Vérifier") }
+            }
+            is UpdateState.Available -> {
+                Text(
+                    "Nouvelle version ${s.update.version} disponible (${formatSize(s.update.sizeBytes)})",
+                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = { scope.launch { updater.downloadAndInstall(s.update) } }) { Text("Mettre à jour") }
+                Text(
+                    "Téléchargement en Wi-Fi. Android demandera peut-être de confirmer. Les histoires sont conservées.",
+                    color = Color.Gray, fontSize = 14.sp,
+                )
+            }
+            is UpdateState.Downloading -> {
+                Text("Téléchargement de la version ${s.update.version}… ${(s.progress * 100).toInt()} %")
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
+            }
+            is UpdateState.Installing -> Text("Installation… Si Android le demande, touche « Mettre à jour ».")
+            is UpdateState.NeedsPermission -> {
+                Text("Une seule fois : autorise Lermine à installer ses mises à jour, puis reviens ici.")
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { context.startActivity(updater.permissionSettingsIntent()) }) { Text("Autoriser") }
+                    OutlinedButton(onClick = { scope.launch { updater.downloadAndInstall(s.update) } }) { Text("Mettre à jour") }
+                }
+            }
+            is UpdateState.Failed -> {
+                Text(s.message, color = Color(0xFFB3261E))
+                val update = s.update
+                TextButton(onClick = {
+                    scope.launch { if (update != null) updater.downloadAndInstall(update) else updater.check() }
+                }) { Text("Réessayer") }
+            }
         }
     }
 }

@@ -152,6 +152,9 @@ def main(apk):
     wait_for(text="Minuterie")
     shot("parent")
 
+    print("3b. Vérification des mises à jour (GitHub public)")
+    wait_for(text="· à jour", timeout=60)
+
     print("4. Minuterie 30 min")
     tap_text("30 min")
     wait_for(text="Il reste 30 min")
@@ -242,9 +245,78 @@ def main(apk):
     print("Parcours complet réussi.")
 
 
+def find_ci(word):
+    for n in nodes():
+        if n["text"].strip().lower() == word or n["desc"].strip().lower() == word:
+            return n
+    return None
+
+
+def installed_version():
+    out = adb("shell", "dumpsys", "package", PKG, check=False)
+    m = re.search(r"versionName=(\S+)", out)
+    return m.group(1) if m else None
+
+
+def update_test(old_apk, expected):
+    """An old build with the updater finds the published release and installs it."""
+    print("Android", adb("shell", "getprop", "ro.build.version.release").strip())
+    adb("root", check=False)
+    time.sleep(3)
+    adb("wait-for-device")
+    adb("shell", "svc", "wifi", "enable", check=False)
+    adb("shell", "svc", "data", "disable", check=False)
+    adb("logcat", "-c", check=False)
+    adb("install", "-r", old_apk)
+    print("1. Version installée :", installed_version())
+    adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
+    wait_for(text="Choisis un code parent", timeout=90)
+    type_pin("1234")
+    wait_for(text="Tape le code une 2e fois")
+    type_pin("1234")
+    tap(wait_for(desc="Mode parent", exact=True))
+    wait_for(text="Code parent")
+    type_pin("1234")
+
+    print("2. Mise à jour proposée")
+    found = wait_for(text="Nouvelle version", timeout=90)
+    print("   ", found["text"])
+    shot("maj-proposee")
+    adb("shell", "appops", "set", PKG, "REQUEST_INSTALL_PACKAGES", "allow", check=False)
+    tap_text("Mettre à jour")
+
+    print("3. Confirmation Android")
+    end = time.time() + 180
+    confirmed = False
+    while time.time() < end:
+        if installed_version() == expected:
+            break
+        if not confirmed:
+            button = find_ci("install") or find_ci("installer") or find_ci("update") or find_ci("mettre à jour")
+            if button and button["box"][1] > 0 and find(text="Nouvelle version") is None:
+                shot("maj-confirmation")
+                tap(button)
+                confirmed = True
+        time.sleep(2)
+    version = installed_version()
+    assert version == expected, f"Version installée {version}, attendue {expected}"
+    print("   installée :", version)
+
+    print("4. Données conservées")
+    adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
+    wait_for(text="Lermine", exact=True, timeout=60)
+    assert find(text="Choisis un code parent") is None, "Le code parent a été perdu"
+    shot("maj-ok")
+    no_crash()
+    print("Mise à jour automatique réussie.")
+
+
 if __name__ == "__main__":
     try:
-        main(sys.argv[1])
+        if sys.argv[1] == "update":
+            update_test(sys.argv[2], sys.argv[3])
+        else:
+            main(sys.argv[1])
     finally:
         try:
             no_crash()

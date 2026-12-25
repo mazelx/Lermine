@@ -8,7 +8,7 @@ plugins {
 }
 
 // Each CI run gets a higher versionCode so the phone accepts the update.
-val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+val buildNumber = (System.getenv("LERMINE_BUILD_NUMBER") ?: System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 val keystorePath: String? = System.getenv("LERMINE_KEYSTORE")
 
 android {
