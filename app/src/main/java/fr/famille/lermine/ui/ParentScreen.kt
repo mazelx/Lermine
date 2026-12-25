@@ -408,28 +408,28 @@ private fun SuggestionsCard(app: LermineApp, feeds: List<Feed>) {
         Text("Un toucher sur « Ajouter » suffit, il faut Internet.", color = Color.Gray, fontSize = 14.sp)
         suggestions.forEachIndexed { index, suggestion ->
             if (index > 0) HorizontalDivider(color = Color(0xFFEFE6D8))
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(suggestion.title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    Text(suggestion.pitch, color = Color(0xFF666666), fontSize = 14.sp)
-                }
-                Spacer(Modifier.width(8.dp))
-                OutlinedButton(
-                    enabled = adding == null,
-                    onClick = {
-                        adding = suggestion.url
-                        message = null
-                        scope.launch {
-                            message = try {
-                                val feed = app.library.addFeed(suggestion.url)
-                                "« ${feed.title} » ajouté."
-                            } catch (e: Exception) {
-                                "Impossible d'ajouter « ${suggestion.title} » : ${e.message ?: "erreur inconnue"}"
+            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(suggestion.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(
+                        enabled = adding == null,
+                        onClick = {
+                            adding = suggestion.url
+                            message = null
+                            scope.launch {
+                                message = try {
+                                    val feed = app.library.addFeed(suggestion.url)
+                                    "« ${feed.title} » ajouté."
+                                } catch (e: Exception) {
+                                    "Impossible d'ajouter « ${suggestion.title} » : ${e.message ?: "erreur inconnue"}"
+                                }
+                                adding = null
                             }
-                            adding = null
-                        }
-                    },
-                ) { Text(if (adding == suggestion.url) "…" else "Ajouter") }
+                        },
+                    ) { Text(if (adding == suggestion.url) "…" else "Ajouter") }
+                }
+                Text(suggestion.pitch, color = Color(0xFF666666), fontSize = 14.sp)
             }
         }
         message?.let { Text(it, fontSize = 14.sp) }

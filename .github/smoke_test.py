@@ -248,12 +248,23 @@ def main(apk):
     scroll_to("Une histoire et… Oli")
     shot("suggestions")
     tap(scroll_to("Envoyer le lien"))
-    wait_for(text="Envoyer Lermine", timeout=20)
+    # With a single sharing app installed, Android opens it directly instead of the chooser.
+    end = time.time() + 20
+    while time.time() < end and find(text="Envoyer Lermine") is None and PKG in resumed_activity():
+        time.sleep(1)
+    print("    partage ouvert :", "menu" if find(text="Envoyer Lermine") else resumed_activity())
+    assert find(text="Envoyer Lermine") or PKG not in resumed_activity(), "Le partage ne s'est pas ouvert"
     shot("partage")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
     no_crash()
     print("Parcours complet réussi.")
+
+
+def resumed_activity():
+    out = adb("shell", "dumpsys", "activity", "activities", check=False)
+    m = re.search(r"mResumedActivity: \S+ \S+ (\S+)", out)
+    return m.group(1) if m else ""
 
 
 def find_ci(word):
