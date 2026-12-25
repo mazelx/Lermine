@@ -30,7 +30,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-val Orange = Color(0xFFE0752D)
+// Darker than the icon's #1E9E57 so white text on it stays readable (4.9:1).
+val Prairie = Color(0xFF178049)
 val Cream = Color(0xFFFFF8EC)
 val Ink = Color(0xFF2B2B2B)
 val Night = Color(0xFF1C2635)
@@ -38,10 +39,10 @@ val NightText = Color(0xFFE8E4DA)
 val NightMuted = Color(0xFF8C96A6)
 
 private val colors = lightColorScheme(
-    primary = Orange,
+    primary = Prairie,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFDDC2),
-    onPrimaryContainer = Color(0xFF3A1A00),
+    primaryContainer = Color(0xFFCDEFD9),
+    onPrimaryContainer = Color(0xFF00391C),
     secondary = Color(0xFF3D7EA6),
     secondaryContainer = Color(0xFFD3E8F5),
     background = Cream,

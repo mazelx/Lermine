@@ -1,6 +1,6 @@
 <resources>
     <color name="fond">#FFF8EC</color>
-    <color name="orange">#F4A340</color>
+    <color name="prairie">#1E9E57</color>
     <style name="Theme.Lermine" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/fond</item>
     </style>
