@@ -1,5 +1,6 @@
 package fr.famille.lermine.ui
 
+import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -61,6 +62,7 @@ import fr.famille.lermine.data.Feed
 import fr.famille.lermine.data.SavedEpisode
 import fr.famille.lermine.playback.PlayerConnection
 import fr.famille.lermine.playback.TimerMode
+import fr.famille.lermine.data.Suggestions
 import fr.famille.lermine.update.UpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -147,6 +149,8 @@ fun ParentScreen(
             }
         }
         item { AddFeed(app) }
+        item { SuggestionsCard(app, state.feeds) }
+        item { ShareCard() }
         item {
             TextButton(onClick = onChangePin, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Changer le code parent") }
         }
@@ -391,3 +395,77 @@ private fun UpdateCard(app: LermineApp) {
         }
     }
 }
+
+@Composable
+private fun SuggestionsCard(app: LermineApp, feeds: List<Feed>) {
+    val suggestions = remember(feeds) { Suggestions.notYetAdded(feeds) }
+    if (suggestions.isEmpty()) return
+    var adding by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    ParentCard {
+        Text("Podcasts suggérés", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text("Un toucher sur « Ajouter » suffit, il faut Internet.", color = Color.Gray, fontSize = 14.sp)
+        suggestions.forEachIndexed { index, suggestion ->
+            if (index > 0) HorizontalDivider(color = Color(0xFFEFE6D8))
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(suggestion.title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text(suggestion.pitch, color = Color(0xFF666666), fontSize = 14.sp)
+                }
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(
+                    enabled = adding == null,
+                    onClick = {
+                        adding = suggestion.url
+                        message = null
+                        scope.launch {
+                            message = try {
+                                val feed = app.library.addFeed(suggestion.url)
+                                "« ${feed.title} » ajouté."
+                            } catch (e: Exception) {
+                                "Impossible d'ajouter « ${suggestion.title} » : ${e.message ?: "erreur inconnue"}"
+                            }
+                            adding = null
+                        }
+                    },
+                ) { Text(if (adding == suggestion.url) "…" else "Ajouter") }
+            }
+        }
+        message?.let { Text(it, fontSize = 14.sp) }
+    }
+}
+
+private const val INSTALL_LINK = "https://github.com/mazelx/Lermine/releases/latest/download/Lermine.apk"
+
+@Composable
+private fun ShareCard() {
+    val context = LocalContext.current
+    ParentCard {
+        Text("Partager Lermine", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text(
+            "Envoie l'appli à un proche, par exemple un papy ou une mamie : il reçoit le lien et les étapes d'installation. Android seulement.",
+            color = Color.Gray, fontSize = 14.sp,
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "Lermine, des histoires pour les enfants")
+                putExtra(Intent.EXTRA_TEXT, SHARE_TEXT)
+            }
+            context.startActivity(Intent.createChooser(send, "Envoyer Lermine"))
+        }) { Text("Envoyer le lien") }
+    }
+}
+
+private val SHARE_TEXT = """
+    Je te partage Lermine, une appli d'histoires et de podcasts pour enfants : sans publicité, sans compte, et les histoires se lisent même sans Internet.
+
+    Pour l'installer sur un téléphone Android :
+    1. Ouvre ce lien, le fichier se télécharge : $INSTALL_LINK
+    2. Ouvre le fichier téléchargé. Si Android le demande, autorise l'installation depuis cette source.
+    3. Au premier lancement, choisis un code parent à 4 chiffres. Il sert à ajouter des histoires.
+
+    Ensuite, l'appli se met à jour toute seule depuis le mode parent.
+""".trimIndent()

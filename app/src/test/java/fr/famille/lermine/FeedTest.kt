@@ -7,6 +7,7 @@ import fr.famille.lermine.data.Text
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import fr.famille.lermine.data.Suggestions
 import org.junit.Test
 
 class FeedTest {
@@ -61,5 +62,25 @@ class FeedTest {
             assertTrue(result.episodes.all { it.audioUrl.startsWith("https://") })
             if (feed.title == "Les Odyssées") assertTrue("Pas d'épisode Titanic", titanic.isNotEmpty())
         }
+    }
+
+    /** Every suggested podcast must parse and point to downloadable audio. Runs in CI (LIVE_FEEDS=1). */
+    @Test
+    fun liveSuggestionsAreReadable() {
+        assumeTrue(System.getenv("LIVE_FEEDS") == "1")
+        assertEquals(Suggestions.FEEDS.size, Suggestions.FEEDS.map { it.url }.toSet().size)
+        for (suggestion in Suggestions.FEEDS) {
+            val result = Http.fetchFeed(suggestion.url)
+            println("SUGGESTION « ${suggestion.title} » : ${result.episodes.size} épisodes")
+            assertTrue("Flux vide : ${suggestion.url}", result.episodes.isNotEmpty())
+            assertTrue(result.episodes.all { it.audioUrl.startsWith("http") })
+        }
+    }
+
+    @Test
+    fun suggestionsHideFeedsAlreadyAdded() {
+        val left = Suggestions.notYetAdded(Library.DEFAULT_FEEDS)
+        assertEquals(Suggestions.FEEDS.size - 2, left.size)
+        assertTrue(left.none { s -> Library.DEFAULT_FEEDS.any { it.url == s.url } })
     }
 }

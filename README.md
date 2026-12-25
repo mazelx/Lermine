@@ -5,8 +5,8 @@ Usage privé. Aucune publicité, aucun compte, aucune donnée collectée.
 
 ## Installer ou mettre à jour
 
-1. Sur le téléphone, ouvrir https://github.com/mazelx/Lermine/releases/latest
-2. Toucher le fichier `Lermine-1.0.X.apk` pour le télécharger.
+1. Sur le téléphone, ouvrir https://github.com/mazelx/Lermine/releases/latest/download/Lermine.apk (le téléchargement démarre), ou la page https://github.com/mazelx/Lermine/releases/latest
+2. Sur la page, toucher le fichier `Lermine-1.0.X.apk` pour le télécharger.
 3. Ouvrir le fichier téléchargé, puis autoriser l'installation depuis le navigateur si Android le demande.
 4. Toucher **Installer** (ou **Mettre à jour**). Les histoires déjà téléchargées sont conservées.
 
@@ -30,6 +30,8 @@ Si le téléphone est épinglé sur Lermine, le désépingler avant de mettre à
   - Ouvrir un flux, chercher un épisode, toucher **Valider** : il se télécharge dès qu'il y a du Wi-Fi.
   - **Retirer** supprime le fichier du téléphone.
   - Ajouter ou supprimer un flux RSS, voir l'espace utilisé, régler la minuterie (15, 30, 45 min ou fin de l'épisode, avec baisse progressive du son).
+  - **Podcasts suggérés** : une liste de podcasts pour enfants vérifiés, à ajouter d'un toucher.
+  - **Partager Lermine** : envoie le lien d'installation et les étapes à un proche (SMS, WhatsApp, e-mail…).
   - Le mode parent se referme tout seul après 2 minutes hors de l'appli.
 - Code oublié : désinstaller puis réinstaller l'appli (les téléchargements sont perdus).
 

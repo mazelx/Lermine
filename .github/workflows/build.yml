@@ -135,6 +135,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="1.0.${{ github.run_number }}"
+          # Stable name for the shared install link .../releases/latest/download/Lermine.apk
+          cp "dist/Lermine-$VERSION.apk" dist/Lermine.apk
           gh release create "v$VERSION" dist/*.apk \
             --repo "$GITHUB_REPOSITORY" \
             --target "${{ github.sha }}" \

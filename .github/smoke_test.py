@@ -91,7 +91,7 @@ def screen_size():
 
 def scroll_to(text, exact=True):
     w, h = screen_size()
-    for _ in range(10):
+    for _ in range(16):
         n = find(text=text, exact=exact)
         if n:
             return n
@@ -240,6 +240,17 @@ def main(apk):
     shot("pause")
     tap_text("Retour aux histoires")
     wait_for(text="Chercher une histoire")
+
+    print("9. Suggestions et partage (mode parent)")
+    tap(wait_for(desc="Mode parent", exact=True))
+    wait_for(text="Code parent")
+    type_pin("1234")
+    scroll_to("Une histoire et… Oli")
+    shot("suggestions")
+    tap(scroll_to("Envoyer le lien"))
+    wait_for(text="Envoyer Lermine", timeout=20)
+    shot("partage")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
     no_crash()
     print("Parcours complet réussi.")
