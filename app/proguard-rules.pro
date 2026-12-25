@@ -1,0 +1,4 @@
+-keepattributes *Annotation*, InnerClasses
+-keep,includedescriptorclasses class fr.famille.lermine.**$$serializer { *; }
+-keepclassmembers class fr.famille.lermine.** { *** Companion; }
+-keepclasseswithmembers class fr.famille.lermine.** { kotlinx.serialization.KSerializer serializer(...); }

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>Les Odyssées</title>
+    <itunes:image href="https://example.org/channel.jpg"/>
+    <item>
+      <title>Les orphelins du Titanic</title>
+      <description><![CDATA[<p>Deux petits garçons &amp; un <b>naufrage</b>.</p>]]></description>
+      <enclosure url="https://example.org/titanic.m4a" length="1000" type="audio/x-m4a"/>
+      <guid isPermaLink="false">ep-titanic</guid>
+      <pubDate>Sun, 23 Mar 2025 04:03:00 +0100</pubDate>
+      <itunes:duration>00:17:47</itunes:duration>
+      <itunes:image href="https://example.org/titanic.jpg"/>
+    </item>
+    <item>
+      <title>Les Odyssées à l'école des sorciers : Nicolas Flamel</title>
+      <description>Sans image propre</description>
+      <enclosure url="https://example.org/flamel.m4a" length="2000" type="audio/x-m4a"/>
+      <guid>ep-flamel</guid>
+      <pubDate>Tue, 15 Dec 2026 10:00:00 +0100</pubDate>
+      <itunes:duration>1067</itunes:duration>
+    </item>
+    <item>
+      <title>Doublon</title>
+      <enclosure url="https://example.org/flamel.m4a" length="2000" type="audio/x-m4a"/>
+      <guid>ep-flamel</guid>
+    </item>
+    <item>
+      <title>Sans fichier audio</title>
+      <guid>ep-noaudio</guid>
+    </item>
+    <item>
+      <title>Sans guid</title>
+      <enclosure url="https://example.org/noguid.mp3" length="10" type="audio/mpeg"/>
+      <itunes:duration>12:30</itunes:duration>
+    </item>
+  </channel>
+</rss>

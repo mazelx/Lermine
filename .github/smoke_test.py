@@ -1,0 +1,190 @@
+"""End-to-end check on an emulator: PIN, parent mode, timer, feed, validation, offline playback.
+
+Usage: python3 smoke_test.py path/to/app.apk
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+PKG = "fr.famille.lermine"
+OUT = "smoke"
+os.makedirs(OUT, exist_ok=True)
+step_no = 0
+
+
+def adb(*args, check=True):
+    r = subprocess.run(["adb", *args], capture_output=True, text=True, timeout=120)
+    if check and r.returncode != 0:
+        raise RuntimeError(f"adb {' '.join(args)} -> {r.stdout} {r.stderr}")
+    return r.stdout
+
+
+def shot(name):
+    global step_no
+    step_no += 1
+    with open(f"{OUT}/{step_no:02d}-{name}.png", "wb") as f:
+        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
+
+
+def nodes():
+    for _ in range(5):
+        adb("shell", "rm", "-f", "/sdcard/ui.xml", check=False)
+        out = adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
+        xml = adb("shell", "cat", "/sdcard/ui.xml", check=False)
+        if xml.strip().startswith("<?xml"):
+            root = ET.fromstring(xml)
+            result = []
+            for n in root.iter("node"):
+                m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds", ""))
+                if not m:
+                    continue
+                x1, y1, x2, y2 = map(int, m.groups())
+                result.append({
+                    "text": n.get("text", ""), "desc": n.get("content-desc", ""),
+                    "clickable": n.get("clickable") == "true",
+                    "box": (x1, y1, x2, y2),
+                })
+            return result
+        print("dump failed:", out.strip())
+        time.sleep(1)
+    return []
+
+
+def find(text=None, desc=None, exact=False, ns=None):
+    for n in ns if ns is not None else nodes():
+        value = n["text"] if text is not None else n["desc"]
+        wanted = text if text is not None else desc
+        if (value == wanted) if exact else (wanted in value):
+            return n
+    return None
+
+
+def wait_for(text=None, desc=None, timeout=60, exact=False):
+    end = time.time() + timeout
+    while time.time() < end:
+        n = find(text, desc, exact)
+        if n:
+            return n
+        time.sleep(1.5)
+    shot("echec")
+    texts = [x["text"] or x["desc"] for x in nodes() if x["text"] or x["desc"]]
+    raise AssertionError(f"Introuvable à l'écran : {text or desc!r}. Visible : {texts}")
+
+
+def tap(n):
+    x1, y1, x2, y2 = n["box"]
+    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+    time.sleep(0.6)
+
+
+def tap_text(text, exact=True, timeout=30):
+    tap(wait_for(text=text, exact=exact, timeout=timeout))
+
+
+def type_pin(pin):
+    for d in pin:
+        tap_text(d)
+
+
+def media_state():
+    out = adb("shell", "dumpsys", "media_session", check=False)
+    m = re.search(r"state=PlaybackState \{state=(\d+)", out)
+    return int(m.group(1)) if m else None
+
+
+def no_crash():
+    log = adb("logcat", "-d", "-b", "crash", check=False) + adb("logcat", "-d", "*:E", check=False)
+    with open(f"{OUT}/logcat.txt", "w") as f:
+        f.write(adb("logcat", "-d", check=False))
+    crashes = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or ("AndroidRuntime" in l and PKG in l)]
+    assert not crashes, "Plantage détecté :\n" + "\n".join(crashes)
+
+
+def main(apk):
+    print("Android", adb("shell", "getprop", "ro.build.version.release").strip())
+    adb("logcat", "-c", check=False)
+    adb("install", "-r", apk)
+    adb("shell", "svc", "wifi", "enable", check=False)
+    adb("shell", "svc", "data", "disable", check=False)
+    adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
+
+    print("1. Premier lancement : choix du code")
+    wait_for(text="Choisis un code parent", timeout=90)
+    shot("code")
+    type_pin("1234")
+    wait_for(text="Tape le code une 2e fois")
+    type_pin("1234")
+
+    print("2. Mode enfant vide")
+    wait_for(text="Pas encore d'histoire")
+    shot("enfant-vide")
+
+    print("3. Entrée en mode parent avec le code")
+    tap(wait_for(desc="Mode parent", exact=True))
+    wait_for(text="Code parent")
+    type_pin("9999")
+    wait_for(text="Code incorrect")
+    type_pin("1234")
+    wait_for(text="Minuterie")
+    shot("parent")
+
+    print("4. Minuterie 30 min")
+    tap_text("30 min")
+    wait_for(text="Il reste 30 min")
+
+    print("5. Lecture du flux Bestioles")
+    tap_text("Bestioles")
+    count = wait_for(text=" épisodes", timeout=90)
+    print("   ", count["text"])
+    shot("flux")
+
+    print("6. Validation = téléchargement")
+    tap_text("Valider")
+    status = None
+    end = time.time() + 240
+    while time.time() < end:
+        ns = nodes()
+        status = find(text="Prête", ns=ns) or find(text="Échec", ns=ns)
+        if status:
+            break
+        time.sleep(3)
+    shot("valide")
+    assert status and "Prête" in status["text"], f"Téléchargement non terminé : {status and status['text']}"
+    print("   ", status["text"])
+
+    print("7. Mode avion puis lecture côté enfant")
+    adb("shell", "svc", "wifi", "disable", check=False)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait_for(text="Minuterie")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait_for(text="Lermine", exact=True)
+    cards = [n for n in nodes() if n["clickable"] and n["box"][3] - n["box"][1] > 200]
+    assert cards, "Aucune image d'histoire dans la grille enfant"
+    tap(cards[0])
+    time.sleep(6)
+    shot("lecture")
+    state = media_state()
+    assert state == 3, f"La lecture n'a pas démarré (état {state})"
+    wait_for(text="🌙")
+
+    print("8. Pause")
+    tap(wait_for(desc="Pause", exact=True))
+    time.sleep(2)
+    assert media_state() == 2, f"Pause non prise en compte (état {media_state()})"
+    shot("pause")
+
+    no_crash()
+    print("Parcours complet réussi.")
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1])
+    finally:
+        try:
+            no_crash()
+        except AssertionError as e:
+            print(e)
