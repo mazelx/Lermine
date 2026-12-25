@@ -4,6 +4,19 @@ import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,7 +35,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -62,28 +74,34 @@ import fr.famille.lermine.data.Feed
 import fr.famille.lermine.data.SavedEpisode
 import fr.famille.lermine.playback.PlayerConnection
 import fr.famille.lermine.playback.TimerMode
+import fr.famille.lermine.data.SuggestedFeed
 import fr.famille.lermine.data.Suggestions
 import fr.famille.lermine.update.UpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Parent mode is split in three tabs so each one fits on about one screen. */
+enum class ParentTab(val label: String) { TONIGHT("Ce soir"), PODCASTS("Podcasts"), SETTINGS("Réglages") }
+
 @Composable
 fun ParentScreen(
     app: LermineApp,
     connection: PlayerConnection,
+    tab: ParentTab,
+    onTabChange: (ParentTab) -> Unit,
     onBack: () -> Unit,
     onOpenFeed: (String?) -> Unit,
     onChangePin: () -> Unit,
 ) {
-    val library = app.library
-    val state by library.state.collectAsStateWithLifecycle()
-    val progress by library.progress.collectAsStateWithLifecycle()
-    var renaming by remember { mutableStateOf<SavedEpisode?>(null) }
-    var removingFeed by remember { mutableStateOf<Feed?>(null) }
+    val updateState by app.updater.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { app.updater.checkIfStale() }
+    val updatePending = updateState is UpdateState.Available || updateState is UpdateState.NeedsPermission
 
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0),
+        topBar = {
             Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour au mode enfant")
@@ -98,16 +116,71 @@ fun ParentScreen(
                     contentPadding = PaddingValues(horizontal = 12.dp),
                 ) { Text("Mode enfant", maxLines = 1) }
             }
+        },
+        bottomBar = {
+            NavigationBar(containerColor = Color.White, windowInsets = WindowInsets(0)) {
+                for (t in ParentTab.entries) {
+                    NavigationBarItem(
+                        selected = tab == t,
+                        onClick = { onTabChange(t) },
+                        icon = {
+                            val icon = when (t) {
+                                ParentTab.TONIGHT -> Icons.Filled.Star
+                                ParentTab.PODCASTS -> Icons.AutoMirrored.Filled.List
+                                ParentTab.SETTINGS -> Icons.Filled.Settings
+                            }
+                            if (t == ParentTab.SETTINGS && updatePending) {
+                                BadgedBox(badge = { Badge() }) { Icon(icon, contentDescription = null) }
+                            } else {
+                                Icon(icon, contentDescription = null)
+                            }
+                        },
+                        label = { Text(t.label, maxLines = 1) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            when (tab) {
+                ParentTab.TONIGHT -> TonightTab(app, connection, onOpenFeed)
+                ParentTab.PODCASTS -> PodcastsTab(app, connection, onOpenFeed)
+                ParentTab.SETTINGS -> SettingsTab(app, onChangePin)
+            }
         }
-        item { UpdateCard(app) }
-        item { StorageCard(app, state.saved.size) }
-        item { TimerCard(app) }
+    }
+}
 
+private val TabContentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)
+
+@Composable
+private fun TonightTab(app: LermineApp, connection: PlayerConnection, onOpenFeed: (String?) -> Unit) {
+    val library = app.library
+    val state by library.state.collectAsStateWithLifecycle()
+    val progress by library.progress.collectAsStateWithLifecycle()
+    var renaming by remember { mutableStateOf<SavedEpisode?>(null) }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = TabContentPadding,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { TimerCard(app) }
+        item {
+            Button(
+                onClick = { onOpenFeed(null) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(52.dp),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Ajouter des histoires", fontSize = 17.sp)
+            }
+        }
         item { SectionTitle("Histoires validées (${state.saved.size})") }
         if (state.saved.isEmpty()) {
             item {
                 Text(
-                    "Aucune pour l'instant. Ouvre un flux ci-dessous et appuie sur « Valider ».",
+                    "Aucune pour l'instant. Touche « Ajouter des histoires », puis « Valider » sur celles qui te plaisent.",
                     Modifier.padding(horizontal = 20.dp),
                 )
             }
@@ -124,42 +197,6 @@ fun ParentScreen(
                 },
             )
         }
-
-        item { SectionTitle("Flux de podcasts") }
-        item {
-            OutlinedButton(
-                onClick = { onOpenFeed(null) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            ) {
-                Icon(Icons.Filled.Search, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Chercher dans tous les flux")
-            }
-        }
-        items(state.feeds, key = { "feed-" + it.url }) { feed ->
-            Row(
-                Modifier.fillMaxWidth().clickable { onOpenFeed(feed.url) }.padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(feed.title, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                IconButton(onClick = { removingFeed = feed }) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Supprimer le flux ${feed.title}")
-                }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-            }
-        }
-        item { AddFeed(app) }
-        item { SuggestionsCard(app, state.feeds) }
-        item { ShareCard() }
-        item {
-            TextButton(onClick = onChangePin, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Changer le code parent") }
-        }
-        item {
-            Text(
-                "Aucune publicité, aucune donnée collectée.",
-                Modifier.padding(20.dp), fontSize = 13.sp, color = Color.Gray,
-            )
-        }
     }
 
     renaming?.let { saved ->
@@ -174,6 +211,59 @@ fun ParentScreen(
             dismissButton = { TextButton(onClick = { renaming = null }) { Text("Annuler") } },
         )
     }
+}
+
+@Composable
+private fun PodcastsTab(app: LermineApp, connection: PlayerConnection, onOpenFeed: (String?) -> Unit) {
+    val library = app.library
+    val state by library.state.collectAsStateWithLifecycle()
+    var removingFeed by remember { mutableStateOf<Feed?>(null) }
+    var addingFeed by remember { mutableStateOf(false) }
+    val suggestions = remember(state.feeds) { Suggestions.notYetAdded(state.feeds) }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = TabContentPadding) {
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) { SectionTitle("Mes podcasts (${state.feeds.size})") }
+                IconButton(onClick = { addingFeed = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = "Ajouter un flux RSS", tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        if (state.feeds.isEmpty()) {
+            item { Text("Aucun podcast. Ajoute une suggestion ci-dessous.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
+        }
+        items(state.feeds, key = { "feed-" + it.url }) { feed ->
+            Row(
+                Modifier.fillMaxWidth().clickable { onOpenFeed(feed.url) }
+                    .padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(feed.title, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                IconButton(onClick = { removingFeed = feed }) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Supprimer le flux ${feed.title}")
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+            }
+        }
+        if (suggestions.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(top = 16.dp, bottom = 4.dp)) {
+                    SectionTitle("Podcasts suggérés")
+                    Text(
+                        "Touche un titre pour le décrire. « Ajouter » demande Internet.",
+                        Modifier.padding(horizontal = 20.dp), color = Color.Gray, fontSize = 14.sp,
+                    )
+                }
+            }
+            item { SuggestionsList(app, suggestions) }
+        }
+    }
+
+    if (addingFeed) AddFeedDialog(app, onDismiss = { addingFeed = false })
 
     removingFeed?.let { feed ->
         val scope = rememberCoroutineScope()
@@ -190,6 +280,29 @@ fun ParentScreen(
             },
             dismissButton = { TextButton(onClick = { removingFeed = null }) { Text("Annuler") } },
         )
+    }
+}
+
+@Composable
+private fun SettingsTab(app: LermineApp, onChangePin: () -> Unit) {
+    val state by app.library.state.collectAsStateWithLifecycle()
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = TabContentPadding,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { UpdateCard(app) }
+        item { StorageCard(app, state.saved.size) }
+        item { ShareCard() }
+        item {
+            TextButton(onClick = onChangePin, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Changer le code parent") }
+        }
+        item {
+            Text(
+                "Aucune publicité, aucune donnée collectée.",
+                Modifier.padding(horizontal = 20.dp), fontSize = 13.sp, color = Color.Gray,
+            )
+        }
     }
 }
 
@@ -230,10 +343,9 @@ private fun StorageCard(app: LermineApp, count: Int) {
 private fun TimerCard(app: LermineApp) {
     val timer by app.sleepTimer.state.collectAsStateWithLifecycle()
     ParentCard {
-        Text("Minuterie", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Spacer(Modifier.height(6.dp))
+        Text("🌙 Minuterie", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         val options = listOf(
-            "Désactivée" to TimerMode.Off,
+            "Aucune" to TimerMode.Off,
             "15 min" to TimerMode.Minutes(15),
             "30 min" to TimerMode.Minutes(30),
             "45 min" to TimerMode.Minutes(45),
@@ -248,17 +360,12 @@ private fun TimerCard(app: LermineApp) {
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
         val status = when (timer.mode) {
             TimerMode.Off -> "Pas de minuterie."
-            is TimerMode.Minutes -> "Il reste ${(timer.remainingMs + 59_999) / 60_000} min d'écoute."
+            is TimerMode.Minutes -> "Il reste ${(timer.remainingMs + 59_999) / 60_000} min d'écoute, puis le son baisse doucement."
             TimerMode.EndOfEpisode -> "La lecture s'arrêtera à la fin de l'épisode."
         }
-        Text(status, fontWeight = FontWeight.SemiBold)
-        Text(
-            "Le temps ne défile que pendant l'écoute. Le son baisse doucement pendant les 30 dernières secondes.",
-            color = Color.Gray, fontSize = 14.sp,
-        )
+        Text(status, fontSize = 14.sp, color = Color(0xFF555555))
     }
 }
 
@@ -298,47 +405,51 @@ fun statusColor(status: DownloadStatus): Color = when (status) {
 }
 
 @Composable
-private fun AddFeed(app: LermineApp) {
+private fun AddFeedDialog(app: LermineApp, onDismiss: () -> Unit) {
     var url by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    ParentCard {
-        Text("Ajouter un flux RSS", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
-            value = url,
-            onValueChange = { url = it; message = null },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            placeholder = { Text("https://…") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Button(
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("Ajouter un flux RSS") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it; error = null },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Adresse du flux") },
+                    placeholder = { Text("https://…") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+                error?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, fontSize = 14.sp, color = Color(0xFFB3261E))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
                 enabled = !busy && url.isNotBlank(),
                 onClick = {
                     busy = true
-                    message = null
+                    error = null
                     scope.launch {
-                        message = try {
-                            val feed = app.library.addFeed(url)
-                            url = ""
-                            "« ${feed.title} » ajouté."
+                        try {
+                            app.library.addFeed(url)
+                            onDismiss()
                         } catch (e: Exception) {
-                            "Impossible d'ajouter ce flux : ${e.message ?: "erreur inconnue"}"
+                            error = "Impossible d'ajouter ce flux : ${e.message ?: "erreur inconnue"}"
                         }
                         busy = false
                     }
                 },
             ) { Text(if (busy) "Vérification…" else "Ajouter") }
-        }
-        message?.let {
-            Spacer(Modifier.height(6.dp))
-            Text(it, fontSize = 14.sp)
-        }
-    }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Annuler") } },
+    )
 }
 
 @Composable
@@ -347,7 +458,6 @@ private fun UpdateCard(app: LermineApp) {
     val state by updater.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    LaunchedEffect(Unit) { updater.checkIfStale() }
     val version = updater.currentVersion
 
     ParentCard {
@@ -397,30 +507,38 @@ private fun UpdateCard(app: LermineApp) {
 }
 
 @Composable
-private fun SuggestionsCard(app: LermineApp, feeds: List<Feed>) {
-    val suggestions = remember(feeds) { Suggestions.notYetAdded(feeds) }
-    if (suggestions.isEmpty()) return
+private fun SuggestionsList(app: LermineApp, suggestions: List<SuggestedFeed>) {
     var adding by remember { mutableStateOf<String?>(null) }
+    var open by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     ParentCard {
-        Text("Podcasts suggérés", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Text("Un toucher sur « Ajouter » suffit, il faut Internet.", color = Color.Gray, fontSize = 14.sp)
         suggestions.forEachIndexed { index, suggestion ->
             if (index > 0) HorizontalDivider(color = Color(0xFFEFE6D8))
-            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+            val expanded = open == suggestion.url
+            Column(
+                Modifier.fillMaxWidth()
+                    .clickable { open = if (expanded) null else suggestion.url }
+                    .padding(vertical = 6.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = null, tint = Color.Gray,
+                    )
+                    Spacer(Modifier.width(4.dp))
                     Text(suggestion.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Spacer(Modifier.width(8.dp))
                     OutlinedButton(
                         enabled = adding == null,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
                         onClick = {
                             adding = suggestion.url
                             message = null
                             scope.launch {
                                 message = try {
                                     val feed = app.library.addFeed(suggestion.url)
-                                    "« ${feed.title} » ajouté."
+                                    "« ${feed.title} » ajouté à Mes podcasts."
                                 } catch (e: Exception) {
                                     "Impossible d'ajouter « ${suggestion.title} » : ${e.message ?: "erreur inconnue"}"
                                 }
@@ -429,7 +547,12 @@ private fun SuggestionsCard(app: LermineApp, feeds: List<Feed>) {
                         },
                     ) { Text(if (adding == suggestion.url) "…" else "Ajouter") }
                 }
-                Text(suggestion.pitch, color = Color(0xFF666666), fontSize = 14.sp)
+                if (expanded) {
+                    Text(
+                        suggestion.pitch, Modifier.padding(start = 28.dp, top = 2.dp),
+                        color = Color(0xFF666666), fontSize = 14.sp,
+                    )
+                }
             }
         }
         message?.let { Text(it, fontSize = 14.sp) }

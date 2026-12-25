@@ -32,6 +32,7 @@ import fr.famille.lermine.ui.EpisodesScreen
 import fr.famille.lermine.ui.LermineTheme
 import fr.famille.lermine.ui.Night
 import fr.famille.lermine.ui.ParentScreen
+import fr.famille.lermine.ui.ParentTab
 import fr.famille.lermine.ui.PinEntryScreen
 import fr.famille.lermine.ui.PinSetupScreen
 
@@ -91,6 +92,7 @@ private fun Root(
 ) {
     var screen by rememberSaveable { mutableStateOf(if (app.pins.hasPin()) CHILD else PIN_SETUP) }
     var backgroundSince by remember { mutableLongStateOf(0L) }
+    var parentTab by rememberSaveable { mutableStateOf(ParentTab.TONIGHT) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -122,9 +124,11 @@ private fun Root(
         when {
             current == PIN_SETUP -> PinSetupScreen(app.pins, firstLaunch = true, onDone = { screen = CHILD }, onCancel = null)
             current == PIN_CHANGE -> PinSetupScreen(app.pins, firstLaunch = false, onDone = { screen = PARENT }, onCancel = { screen = PARENT })
-            current == PIN_ENTRY -> PinEntryScreen(app.pins, onSuccess = { screen = PARENT }, onCancel = { screen = CHILD })
+            current == PIN_ENTRY -> PinEntryScreen(app.pins, onSuccess = { parentTab = ParentTab.TONIGHT; screen = PARENT }, onCancel = { screen = CHILD })
             current == PARENT -> ParentScreen(
                 app, connection,
+                tab = parentTab,
+                onTabChange = { parentTab = it },
                 onBack = { screen = CHILD },
                 onOpenFeed = { url -> screen = if (url == null) ALL_FEEDS else FEED_PREFIX + url },
                 onChangePin = { screen = PIN_CHANGE },
