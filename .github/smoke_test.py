@@ -84,6 +84,16 @@ def tap_text(text, exact=True, timeout=30):
     tap(wait_for(text=text, exact=exact, timeout=timeout))
 
 
+def scroll_to(text, exact=True):
+    for _ in range(8):
+        n = find(text=text, exact=exact)
+        if n:
+            return n
+        adb("shell", "input", "swipe", "500", "1500", "500", "600", "400")
+        time.sleep(1)
+    return wait_for(text=text, exact=exact, timeout=5)
+
+
 def type_pin(pin):
     for d in pin:
         tap_text(d)
@@ -99,16 +109,21 @@ def no_crash():
     log = adb("logcat", "-d", "-b", "crash", check=False) + adb("logcat", "-d", "*:E", check=False)
     with open(f"{OUT}/logcat.txt", "w") as f:
         f.write(adb("logcat", "-d", check=False))
-    crashes = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or ("AndroidRuntime" in l and PKG in l)]
+    crashes = [l for l in log.splitlines() if "AndroidRuntime" in l and f"Process: {PKG}" in l]
     assert not crashes, "Plantage détecté :\n" + "\n".join(crashes)
 
 
 def main(apk):
     print("Android", adb("shell", "getprop", "ro.build.version.release").strip())
+    adb("root", check=False)
+    time.sleep(3)
+    adb("wait-for-device")
     adb("logcat", "-c", check=False)
     adb("install", "-r", apk)
     adb("shell", "svc", "wifi", "enable", check=False)
     adb("shell", "svc", "data", "disable", check=False)
+    time.sleep(5)
+    print("   réseau :", adb("shell", "dumpsys", "connectivity", check=False).count("WIFI"), "mention(s) Wi-Fi")
     adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
 
     print("1. Premier lancement : choix du code")
@@ -136,7 +151,7 @@ def main(apk):
     wait_for(text="Il reste 30 min")
 
     print("5. Lecture du flux Bestioles")
-    tap_text("Bestioles")
+    tap(scroll_to("Bestioles"))
     count = wait_for(text=" épisodes", timeout=90)
     print("   ", count["text"])
     shot("flux")

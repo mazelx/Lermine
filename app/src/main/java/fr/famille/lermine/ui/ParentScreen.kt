@@ -3,6 +3,9 @@ package fr.famille.lermine.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,9 +83,15 @@ fun ParentScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour au mode enfant")
                 }
-                Text("Mode parent", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
-                Button(onClick = onBack, modifier = Modifier.padding(end = 8.dp)) { Text("Mode enfant") }
+                Text(
+                    "Mode parent", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                OutlinedButton(
+                    onClick = onBack,
+                    modifier = Modifier.padding(end = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                ) { Text("Mode enfant", maxLines = 1) }
             }
         }
         item { StorageCard(app, state.saved.size) }
@@ -212,7 +221,7 @@ private fun StorageCard(app: LermineApp, count: Int) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun TimerCard(app: LermineApp) {
     val timer by app.sleepTimer.state.collectAsStateWithLifecycle()
@@ -226,15 +235,13 @@ private fun TimerCard(app: LermineApp) {
             "45 min" to TimerMode.Minutes(45),
             "Fin de l'épisode" to TimerMode.EndOfEpisode,
         )
-        for (line in options.chunked(3)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((label, mode) in line) {
-                    FilterChip(
-                        selected = timer.mode == mode,
-                        onClick = { app.sleepTimer.set(mode) },
-                        label = { Text(label) },
-                    )
-                }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((label, mode) in options) {
+                FilterChip(
+                    selected = timer.mode == mode,
+                    onClick = { app.sleepTimer.set(mode) },
+                    label = { Text(label, maxLines = 1, softWrap = false) },
+                )
             }
         }
         Spacer(Modifier.height(6.dp))
