@@ -249,7 +249,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
                 }
             }
         },
-        placeholder = { Text("Chercher une histoire", fontSize = 18.sp) },
+        placeholder = { Text("Chercher une histoire", fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
         colors = OutlinedTextFieldDefaults.colors(
