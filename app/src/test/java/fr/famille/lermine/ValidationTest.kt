@@ -1,5 +1,7 @@
 package fr.famille.lermine
 
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpHandler
 import com.sun.net.httpserver.HttpServer
 import fr.famille.lermine.data.AudioDownloader
 import fr.famille.lermine.data.DownloadScheduler
@@ -48,25 +50,28 @@ class ValidationTest {
     fun setUp() {
         dir = Files.createTempDirectory("lermine").toFile()
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/redirect") { ex ->
+        server.createContext("/redirect", HttpHandler { ex: HttpExchange ->
             ex.responseHeaders.add("Location", "/audio.m4a")
             ex.sendResponseHeaders(302, -1)
             ex.close()
-        }
-        server.createContext("/audio.m4a") { ex ->
-            val range = ex.requestHeaders.getFirst("Range")
+        })
+        server.createContext("/audio.m4a", HttpHandler { ex: HttpExchange ->
+            val range: String? = ex.requestHeaders.getFirst("Range")
+            val body: ByteArray
             if (range != null) {
-                rangeRequests += range
+                rangeRequests.add(range)
                 val from = range.removePrefix("bytes=").removeSuffix("-").toInt()
-                val body = audio.copyOfRange(from, audio.size)
+                body = audio.copyOfRange(from, audio.size)
                 ex.responseHeaders.add("Content-Range", "bytes $from-${audio.size - 1}/${audio.size}")
                 ex.sendResponseHeaders(206, body.size.toLong())
-                ex.responseBody.use { it.write(body) }
             } else {
-                ex.sendResponseHeaders(200, audio.size.toLong())
-                ex.responseBody.use { it.write(audio) }
+                body = audio
+                ex.sendResponseHeaders(200, body.size.toLong())
             }
-        }
+            val out = ex.responseBody
+            out.write(body)
+            out.close()
+        })
         server.start()
         base = "http://127.0.0.1:${server.address.port}"
     }

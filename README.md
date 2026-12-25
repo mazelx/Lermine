@@ -1,0 +1,30 @@
+# Lermine
+
+Appli Android familiale pour écouter des podcasts choisis par les parents, même en mode avion.
+Usage privé. Aucune publicité, aucun compte, aucune donnée collectée.
+
+## Installer ou mettre à jour
+
+1. Sur le téléphone, ouvrir https://github.com/mazelx/Lermine/releases/latest (se connecter au compte GitHub perso si demandé).
+2. Toucher le fichier `Lermine-1.0.X.apk` pour le télécharger.
+3. Ouvrir le fichier téléchargé, puis autoriser l'installation depuis le navigateur si Android le demande.
+4. Toucher **Installer** (ou **Mettre à jour**). Les histoires déjà téléchargées sont conservées.
+
+L'APK est universel : le même fichier marche sur un Android récent et sur un Android 8.
+
+## Utilisation
+
+- **Premier lancement** : choisir un code parent à 4 chiffres (à taper deux fois).
+- **Mode enfant** (par défaut) : grille des histoires validées et téléchargées. Toucher une image lance la lecture ; gros boutons pour lecture/pause et reculer/avancer de 15 secondes. La lecture reprend là où elle s'était arrêtée.
+- **Mode parent** : petit cadenas en haut à droite, puis le code.
+  - Ouvrir un flux, chercher un épisode, toucher **Valider** : il se télécharge dès qu'il y a du Wi-Fi.
+  - **Retirer** supprime le fichier du téléphone.
+  - Ajouter ou supprimer un flux RSS, voir l'espace utilisé, régler la minuterie (15, 30, 45 min ou fin de l'épisode, avec baisse progressive du son).
+  - Le mode parent se referme tout seul après 2 minutes hors de l'appli.
+- Code oublié : désinstaller puis réinstaller l'appli (les téléchargements sont perdus).
+
+## Pour les développeurs
+
+Kotlin, Jetpack Compose, Media3, WorkManager. `minSdk` 26 (Android 8).
+Chaque envoi sur la branche `lermine` lance [le workflow](.github/workflows/build.yml) : tests unitaires (dont la lecture des vrais flux), APK signé, parcours complet sur un émulateur Android 8, puis publication dans Releases.
+La clé de signature est dans les secrets du dépôt (`LERMINE_KEYSTORE_B64`, `LERMINE_KEYSTORE_PASSWORD`) : elle ne doit jamais changer, sinon les mises à jour ne s'installent plus.
