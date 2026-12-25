@@ -53,10 +53,13 @@ jobs:
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           "$BT/apksigner" verify --print-certs "$APK"
           "$BT/aapt2" dump badging "$APK" | grep -E "^package:|sdkVersion|native-code" || true
-          if unzip -l "$APK" | grep -q " lib/"; then
-            echo "::error::L'APK contient du code natif : il ne serait pas universel"; exit 1
-          fi
-          echo "APK universel : aucune bibliothèque native, fonctionne sur toutes les architectures."
+          ABIS="$("$BT/aapt2" dump badging "$APK" | grep '^native-code:' || true)"
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            if [ -n "$ABIS" ] && ! echo "$ABIS" | grep -q "'$abi'"; then
+              echo "::error::APK non universel : architecture $abi absente"; exit 1
+            fi
+          done
+          echo "APK universel : ${ABIS:-aucun code natif}"
           mkdir -p dist
           cp "$APK" "dist/Lermine-1.0.${{ github.run_number }}.apk"
           ls -la dist
