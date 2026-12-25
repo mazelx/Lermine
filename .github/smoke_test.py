@@ -84,12 +84,18 @@ def tap_text(text, exact=True, timeout=30):
     tap(wait_for(text=text, exact=exact, timeout=timeout))
 
 
+def screen_size():
+    m = re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+    return int(m.group(1)), int(m.group(2))
+
+
 def scroll_to(text, exact=True):
-    for _ in range(8):
+    w, h = screen_size()
+    for _ in range(10):
         n = find(text=text, exact=exact)
         if n:
             return n
-        adb("shell", "input", "swipe", "500", "1500", "500", "600", "400")
+        adb("shell", "input", "swipe", str(w // 2), str(h * 3 // 4), str(w // 2), str(h // 4), "400")
         time.sleep(1)
     return wait_for(text=text, exact=exact, timeout=5)
 
