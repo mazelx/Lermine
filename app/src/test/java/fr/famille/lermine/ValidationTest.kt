@@ -1,8 +1,5 @@
 package fr.famille.lermine
 
-import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpHandler
-import com.sun.net.httpserver.HttpServer
 import fr.famille.lermine.data.AudioDownloader
 import fr.famille.lermine.data.DownloadScheduler
 import fr.famille.lermine.data.DownloadStatus
@@ -21,12 +18,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
-import java.net.InetSocketAddress
 import java.nio.file.Files
 
 /** "Valider = télécharger, retirer = supprimer", against a local HTTP server. */
 class ValidationTest {
-    private lateinit var server: HttpServer
+    private lateinit var server: TinyHttpServer
     private lateinit var dir: File
     private val audio = ByteArray(300_000) { (it % 251).toByte() }
     private val rangeRequests = mutableListOf<String>()
@@ -49,36 +45,27 @@ class ValidationTest {
     @Before
     fun setUp() {
         dir = Files.createTempDirectory("lermine").toFile()
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/redirect", HttpHandler { ex: HttpExchange ->
-            ex.responseHeaders.add("Location", "/audio.m4a")
-            ex.sendResponseHeaders(302, -1)
-            ex.close()
-        })
-        server.createContext("/audio.m4a", HttpHandler { ex: HttpExchange ->
-            val range: String? = ex.requestHeaders.getFirst("Range")
-            val body: ByteArray
-            if (range != null) {
-                rangeRequests.add(range)
-                val from = range.removePrefix("bytes=").removeSuffix("-").toInt()
-                body = audio.copyOfRange(from, audio.size)
-                ex.responseHeaders.add("Content-Range", "bytes $from-${audio.size - 1}/${audio.size}")
-                ex.sendResponseHeaders(206, body.size.toLong())
-            } else {
-                body = audio
-                ex.sendResponseHeaders(200, body.size.toLong())
+        server = TinyHttpServer { path, range ->
+            when {
+                path == "/redirect" -> TinyHttpServer.Response(302, headers = mapOf("Location" to "/audio.m4a"))
+                path == "/audio.m4a" && range != null -> {
+                    rangeRequests.add(range)
+                    val from = range.removePrefix("bytes=").removeSuffix("-").toInt()
+                    TinyHttpServer.Response(
+                        206, audio.copyOfRange(from, audio.size),
+                        mapOf("Content-Range" to "bytes $from-${audio.size - 1}/${audio.size}"),
+                    )
+                }
+                path == "/audio.m4a" -> TinyHttpServer.Response(200, audio)
+                else -> TinyHttpServer.Response(404)
             }
-            val out = ex.responseBody
-            out.write(body)
-            out.close()
-        })
-        server.start()
-        base = "http://127.0.0.1:${server.address.port}"
+        }
+        base = "http://127.0.0.1:${server.port}"
     }
 
     @After
     fun tearDown() {
-        server.stop(0)
+        server.close()
         dir.deleteRecursively()
     }
 
