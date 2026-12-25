@@ -176,26 +176,67 @@ def main(apk):
     assert status and "Prête" in status["text"], f"Téléchargement non terminé : {status and status['text']}"
     print("   ", status["text"])
 
-    print("7. Mode avion puis lecture côté enfant")
+    print("6b. Deuxième podcast : Les Odyssées")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait_for(text="Minuterie")
+    tap(scroll_to("Les Odyssées"))
+    wait_for(text=" épisodes", timeout=90)
+    tap_text("Valider")
+    status = None
+    end = time.time() + 300
+    while time.time() < end:
+        ns = nodes()
+        status = find(text="Prête", ns=ns) or find(text="Échec", ns=ns)
+        if status:
+            break
+        time.sleep(3)
+    assert status and "Prête" in status["text"], f"Téléchargement non terminé : {status and status['text']}"
+    print("   ", status["text"])
+
+    print("7. Mode avion, liste enfant")
     adb("shell", "svc", "wifi", "disable", check=False)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     wait_for(text="Minuterie")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     wait_for(text="Lermine", exact=True)
-    cards = [n for n in nodes() if n["clickable"] and n["box"][3] - n["box"][1] > 200]
-    assert cards, "Aucune image d'histoire dans la grille enfant"
-    tap(cards[0])
+    wait_for(text="Bestioles · ")
+    wait_for(text="Les Odyssées · ")
+    shot("liste")
+
+    print("7b. Recherche")
+    tap_text("Chercher une histoire")
+    adb("shell", "input", "text", "zzzz")
+    wait_for(text="Aucune histoire trouvée")
+    tap(wait_for(desc="Effacer la recherche", exact=True))
+    wait_for(text="Les Odyssées · ")
+
+    print("7c. Filtre par podcast")
+    tap_text("Bestioles")
+    time.sleep(1)
+    assert find(text="Les Odyssées · ") is None, "Le filtre n'a pas masqué Les Odyssées"
+    wait_for(text="Bestioles · ")
+    shot("filtre")
+    tap_text("Bestioles")
+    wait_for(text="Les Odyssées · ")
+
+    print("7d. Lecture : mode lecture épuré")
+    tap_text("Bestioles · ", exact=False)
     time.sleep(6)
     shot("lecture")
     state = media_state()
     assert state == 3, f"La lecture n'a pas démarré (état {state})"
-    wait_for(text="🌙")
+    ns = nodes()
+    assert find(text="Chercher une histoire", ns=ns) is None, "La liste reste visible pendant la lecture"
+    assert find(text="Retour aux histoires", ns=ns) is None, "Retour visible pendant la lecture"
+    assert find(text="🌙", ns=ns), "Minuterie non affichée"
 
-    print("8. Pause")
+    print("8. Pause puis retour à la liste")
     tap(wait_for(desc="Pause", exact=True))
     time.sleep(2)
     assert media_state() == 2, f"Pause non prise en compte (état {media_state()})"
     shot("pause")
+    tap_text("Retour aux histoires")
+    wait_for(text="Chercher une histoire")
 
     no_crash()
     print("Parcours complet réussi.")

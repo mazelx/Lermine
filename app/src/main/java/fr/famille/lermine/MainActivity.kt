@@ -6,12 +6,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -26,6 +30,7 @@ import fr.famille.lermine.playback.PlayerConnection
 import fr.famille.lermine.ui.ChildScreen
 import fr.famille.lermine.ui.EpisodesScreen
 import fr.famille.lermine.ui.LermineTheme
+import fr.famille.lermine.ui.Night
 import fr.famille.lermine.ui.ParentScreen
 import fr.famille.lermine.ui.PinEntryScreen
 import fr.famille.lermine.ui.PinSetupScreen
@@ -40,8 +45,16 @@ class MainActivity : ComponentActivity() {
         connection = PlayerConnection(this, app.positions)
         setContent {
             LermineTheme {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Root(app, connection, Modifier.safeDrawingPadding())
+                var night by remember { mutableStateOf(false) }
+                val view = LocalView.current
+                LaunchedEffect(night) {
+                    WindowCompat.getInsetsController(window, view).apply {
+                        isAppearanceLightStatusBars = !night
+                        isAppearanceLightNavigationBars = !night
+                    }
+                }
+                Surface(Modifier.fillMaxSize(), color = if (night) Night else MaterialTheme.colorScheme.background) {
+                    Root(app, connection, Modifier.safeDrawingPadding(), onNightChange = { night = it })
                 }
             }
         }
@@ -70,7 +83,12 @@ private const val ALL_FEEDS = "feed:*"
 private const val PARENT_TIMEOUT_MS = 2 * 60_000L
 
 @Composable
-private fun Root(app: LermineApp, connection: PlayerConnection, modifier: Modifier) {
+private fun Root(
+    app: LermineApp,
+    connection: PlayerConnection,
+    modifier: Modifier,
+    onNightChange: (Boolean) -> Unit,
+) {
     var screen by rememberSaveable { mutableStateOf(if (app.pins.hasPin()) CHILD else PIN_SETUP) }
     var backgroundSince by remember { mutableLongStateOf(0L) }
 
@@ -100,7 +118,7 @@ private fun Root(app: LermineApp, connection: PlayerConnection, modifier: Modifi
         }
     }
 
-    Surface(modifier, color = MaterialTheme.colorScheme.background) {
+    Box(modifier) {
         when {
             current == PIN_SETUP -> PinSetupScreen(app.pins, firstLaunch = true, onDone = { screen = CHILD }, onCancel = null)
             current == PIN_CHANGE -> PinSetupScreen(app.pins, firstLaunch = false, onDone = { screen = PARENT }, onCancel = { screen = PARENT })
@@ -116,7 +134,7 @@ private fun Root(app: LermineApp, connection: PlayerConnection, modifier: Modifi
                 feedUrl = if (current == ALL_FEEDS) null else current.removePrefix(FEED_PREFIX),
                 onBack = { screen = PARENT },
             )
-            else -> ChildScreen(app, connection, onParent = { screen = PIN_ENTRY })
+            else -> ChildScreen(app, connection, onParent = { screen = PIN_ENTRY }, onNightChange = onNightChange)
         }
     }
 }

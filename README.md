@@ -15,7 +15,8 @@ L'APK est universel : le même fichier marche sur un Android récent et sur un A
 ## Utilisation
 
 - **Premier lancement** : choisir un code parent à 4 chiffres (à taper deux fois).
-- **Mode enfant** (par défaut) : grille des histoires validées et téléchargées. Toucher une image lance la lecture ; gros boutons pour lecture/pause et reculer/avancer de 15 secondes. La lecture reprend là où elle s'était arrêtée.
+- **Mode enfant** (par défaut) : liste des histoires validées et téléchargées, une par ligne (image à gauche, titre à droite). Une barre de recherche par mots clés et des filtres par podcast (plusieurs à la fois) aident à retrouver une histoire.
+- **Mode lecture** : dès qu'une histoire joue, la liste disparaît. Écran sombre et sobre avec seulement lecture/pause et reculer/avancer de 15 secondes. « Retour aux histoires » n'apparaît qu'une fois la lecture en pause. La lecture reprend là où elle s'était arrêtée.
 - **Mode parent** : petit cadenas en haut à droite, puis le code.
   - Ouvrir un flux, chercher un épisode, toucher **Valider** : il se télécharge dès qu'il y a du Wi-Fi.
   - **Retirer** supprime le fichier du téléphone.

@@ -33,6 +33,9 @@ import java.util.Locale
 val Orange = Color(0xFFE0752D)
 val Cream = Color(0xFFFFF8EC)
 val Ink = Color(0xFF2B2B2B)
+val Night = Color(0xFF1C2635)
+val NightText = Color(0xFFE8E4DA)
+val NightMuted = Color(0xFF8C96A6)
 
 private val colors = lightColorScheme(
     primary = Orange,
@@ -66,13 +69,16 @@ private object ImageCache {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 2
     }
 
-    fun get(path: String): ImageBitmap? = cache.get(path)
+    fun get(key: String): ImageBitmap? = cache.get(key)
 
-    fun load(file: File): ImageBitmap? {
+    fun load(file: File, key: String, downsample: Int): ImageBitmap? {
         if (!file.exists()) return null
-        val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+        val options = BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.RGB_565
+            inSampleSize = downsample
+        }
         val bitmap = BitmapFactory.decodeFile(file.path, options)?.asImageBitmap() ?: return null
-        cache.put(file.path, bitmap)
+        cache.put(key, bitmap)
         return bitmap
     }
 }
@@ -82,10 +88,12 @@ private val placeholderColors = listOf(
 )
 
 @Composable
-fun LocalImage(file: File?, seed: String, modifier: Modifier) {
-    val path = file?.path
-    val bitmap by produceState(initialValue = path?.let { ImageCache.get(it) }, path) {
-        if (value == null && file != null) value = withContext(Dispatchers.IO) { ImageCache.load(file) }
+fun LocalImage(file: File?, seed: String, modifier: Modifier, downsample: Int = 1) {
+    val key = file?.let { "${it.path}@$downsample" }
+    val bitmap by produceState(initialValue = key?.let { ImageCache.get(it) }, key) {
+        if (value == null && file != null && key != null) {
+            value = withContext(Dispatchers.IO) { ImageCache.load(file, key, downsample) }
+        }
     }
     val b = bitmap
     if (b != null) {
