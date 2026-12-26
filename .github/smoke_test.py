@@ -182,6 +182,25 @@ def main(apk):
         tap_text("Réessayer", timeout=10)
     wait_for(text="· à jour", timeout=30)
     shot("reglages")
+    print("3c. Code famille inconnu refusé (Firebase joignable)")
+    tap(scroll_to("Code famille (12 caractères)"))
+    adb("shell", "input", "text", "ZZZZZZZZZZZZ")
+    hide_keyboard()
+    answer = None
+    for attempt in range(3):
+        tap(scroll_to("Relier ce téléphone"))
+        end = time.time() + 50
+        while time.time() < end and not answer:
+            ns = nodes()
+            answer = find(text="Code inconnu", ns=ns) or find(text="impossible", ns=ns)
+            time.sleep(1.5)
+        print("    réponse :", answer and answer["text"])
+        if answer and "Code inconnu" in answer["text"]:
+            break
+        answer = None
+        time.sleep(10)
+    assert answer, "Le code inconnu n'a pas été refusé"
+    shot("code-inconnu")
     scroll_to("Envoyer le lien")
     tap_text("Ce soir")
     wait_for(text="Minuterie")
@@ -301,32 +320,12 @@ def main(apk):
     shot("partage")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
-    print("10. Code famille inconnu, deuxième enfant et « Qui écoute ? »")
-    adb("shell", "svc", "wifi", "enable", check=False)
-    time.sleep(8)
+    print("10. Deuxième enfant et « Qui écoute ? »")
     if PKG not in resumed_activity():
         adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
     tap_text("Réglages", timeout=30)
     scroll_top()
     scroll_to("Famille (tous les téléphones)")
-    tap(scroll_to("Code famille (12 caractères)"))
-    adb("shell", "input", "text", "ZZZZZZZZZZZZ")
-    hide_keyboard()
-    answer = None
-    for attempt in range(3):
-        tap(scroll_to("Relier ce téléphone"))
-        end = time.time() + 50
-        while time.time() < end and not answer:
-            ns = nodes()
-            answer = find(text="Code inconnu", ns=ns) or find(text="impossible", ns=ns)
-            time.sleep(1.5)
-        print("    réponse :", answer and answer["text"])
-        if answer and "Code inconnu" in answer["text"]:
-            break
-        answer = None
-        time.sleep(10)
-    assert answer, "Le code inconnu n'a pas été refusé"
-    shot("code-inconnu")
     tap(scroll_to("Ajouter un enfant"))
     tap(wait_for(text="Prénom"))
     adb("shell", "input", "text", "Emma")

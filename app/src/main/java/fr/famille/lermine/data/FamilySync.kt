@@ -198,7 +198,7 @@ class FamilySync(
     private fun message(e: Exception): String = when (e) {
         is FamilyRulesException -> e.message!!
         is IllegalArgumentException -> e.message ?: "Code invalide"
-        else -> "Synchronisation impossible (pas de connexion ?)"
+        else -> "Synchronisation impossible (pas de connexion ?) · ${e.javaClass.simpleName}"
     }
 
     internal fun syncOnce(code: String) {
