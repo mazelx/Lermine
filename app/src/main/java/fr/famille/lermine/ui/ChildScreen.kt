@@ -2,6 +2,11 @@ package fr.famille.lermine.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -172,10 +177,20 @@ private fun Header(app: LermineApp, onParent: () -> Unit, night: Boolean = false
         }
         TimerBadge(app, night)
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = onParent, modifier = Modifier.alpha(if (night) 0.25f else 0.45f)) {
-            Icon(Icons.Filled.Lock, contentDescription = "Mode parent", tint = if (night) NightText else LocalContentColor.current)
-        }
+        ParentButton(onParent, night)
     }
+}
+
+/** Discreet but readable entry to parent mode (the PIN screen follows). */
+@Composable
+private fun ParentButton(onParent: () -> Unit, night: Boolean) {
+    OutlinedButton(
+        onClick = onParent,
+        modifier = Modifier.padding(end = 8.dp).semantics { contentDescription = "Mode parent" },
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+        border = BorderStroke(1.dp, if (night) NightMuted.copy(alpha = 0.5f) else Color.Gray.copy(alpha = 0.5f)),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (night) NightMuted else Color.Gray),
+    ) { Text("Parent", fontSize = 15.sp) }
 }
 
 @Composable
@@ -206,9 +221,7 @@ private fun WhoIsListening(profiles: List<Profile>, onParent: () -> Unit, onPick
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Lermine", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onParent, modifier = Modifier.alpha(0.45f)) {
-                Icon(Icons.Filled.Lock, contentDescription = "Mode parent")
-            }
+            ParentButton(onParent, night = false)
         }
         Text(
             "Qui écoute ?", Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 16.dp),
