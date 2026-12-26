@@ -12,17 +12,28 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import fr.famille.lermine.LermineApp
 import fr.famille.lermine.MainActivity
 import fr.famille.lermine.data.DownloadStatus
 
-/** Plays validated local files only; keeps playing with the screen off. */
-class PlaybackService : MediaSessionService() {
-    private var session: MediaSession? = null
+/**
+ * Plays validated local files only; keeps playing with the screen off.
+ * Also a media library for Android Auto: the car sees, per child, only the stories
+ * that are validated and downloaded (the same list as child mode).
+ */
+class PlaybackService : MediaLibraryService() {
+    private var session: MediaLibrarySession? = null
+    private val thumbs = HashMap<String, ByteArray?>()
     private val handler = Handler(Looper.getMainLooper())
     private var lastTick = 0L
     private var lastSave = 0L
@@ -61,25 +72,127 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, player)
+        session = MediaLibrarySession.Builder(this, player, LibraryCallback())
             .setSessionActivity(openApp)
-            .setCallback(object : MediaSession.Callback {
-                override fun onAddMediaItems(
-                    mediaSession: MediaSession,
-                    controller: MediaSession.ControllerInfo,
-                    mediaItems: MutableList<MediaItem>,
-                ): ListenableFuture<MutableList<MediaItem>> =
-                    Futures.immediateFuture(mediaItems.mapNotNull { resolve(it) }.toMutableList())
-            })
             .build()
 
         lastTick = SystemClock.elapsedRealtime()
         handler.post(ticker)
     }
 
-    /** Controllers only send an id; the file path is looked up here. */
+    private inner class LibraryCallback : MediaLibrarySession.Callback {
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+        ): ListenableFuture<MutableList<MediaItem>> =
+            Futures.immediateFuture(mediaItems.mapNotNull { resolve(it) }.toMutableList())
+
+        /** From the car no start position comes: resume where this child stopped. */
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val resolved = mediaItems.mapNotNull { resolve(it) }
+            val index = if (startIndex == C.INDEX_UNSET) 0 else startIndex.coerceIn(0, (resolved.size - 1).coerceAtLeast(0))
+            val position = if (startPositionMs == C.TIME_UNSET) {
+                resolved.getOrNull(index)?.let { app.positions.get(it.mediaId) } ?: 0L
+            } else startPositionMs
+            return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(resolved, index, position))
+        }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(folder(ROOT, "Lermine"), params))
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            val state = app.library.state.value
+            val items: List<MediaItem> = when {
+                parentId == ROOT && state.profiles.size > 1 ->
+                    state.profiles.map { folder(CHILD + it.id, "${it.emoji} ${it.name}") }
+                parentId == ROOT -> state.profiles.firstOrNull()?.let { storiesOf(it.id) } ?: emptyList()
+                parentId.startsWith(CHILD) -> storiesOf(parentId.removePrefix(CHILD))
+                else -> emptyList()
+            }
+            return Futures.immediateFuture(LibraryResult.ofItemList(ImmutableList.copyOf(items), params))
+        }
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            val item = resolve(MediaItem.Builder().setMediaId(mediaId).build())
+            return Futures.immediateFuture(
+                if (item != null) LibraryResult.ofItem(item, null) else LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
+            )
+        }
+    }
+
+    private fun folder(id: String, title: String) = MediaItem.Builder()
+        .setMediaId(id)
+        .setMediaMetadata(
+            MediaMetadata.Builder().setTitle(title).setIsBrowsable(true).setIsPlayable(false)
+                .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build()
+        )
+        .build()
+
+    /** What child mode shows for this child: validated for them and downloaded. */
+    private fun storiesOf(profileId: String): List<MediaItem> {
+        val state = app.library.state.value
+        return state.savedFor(profileId)
+            .filter { it.status == DownloadStatus.READY && app.library.audioFileFor(it.id).exists() }
+            .map { saved ->
+                val feedTitle = state.feeds.firstOrNull { it.url == saved.episode.feedUrl }?.title
+                MediaItem.Builder()
+                    .setMediaId("$profileId$SEP${saved.id}")
+                    .setMediaMetadata(
+                        MediaMetadata.Builder()
+                            .setTitle(saved.shortTitle)
+                            .setArtist(feedTitle)
+                            .setArtworkData(thumb(saved.id), MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                            .setIsBrowsable(false).setIsPlayable(true)
+                            .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+                            .build()
+                    )
+                    .build()
+            }
+    }
+
+    /** The car can't read our files: small covers travel as bytes. */
+    private fun thumb(id: String): ByteArray? = thumbs.getOrPut(id) {
+        runCatching {
+            val file = app.library.imageFileFor(id)
+            if (!file.exists()) return@runCatching null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 200) sample *= 2
+            val bmp = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: return@runCatching null
+            java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        }.getOrNull()
+    }
+
+    /** Controllers only send an id; the file path is looked up here. From the car the id also names the child. */
     private fun resolve(item: MediaItem): MediaItem? {
-        val saved = app.library.find(item.mediaId) ?: return null
+        val episodeId = item.mediaId.substringAfter(SEP)
+        val profileId = item.mediaId.substringBefore(SEP, "")
+        if (profileId.isNotEmpty() && app.library.state.value.active != profileId) app.library.setActive(profileId)
+        val saved = app.library.find(episodeId) ?: return null
         val audio = app.library.audioFileFor(saved.id)
         if (saved.status != DownloadStatus.READY || !audio.exists()) return null
         val image = app.library.imageFileFor(saved.id)
@@ -128,7 +241,13 @@ class PlaybackService : MediaSessionService() {
         app.positions.set(id, player.currentPosition)
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
+
+    private companion object {
+        const val ROOT = "root"
+        const val CHILD = "child:"
+        const val SEP = "/"
+    }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = session?.player

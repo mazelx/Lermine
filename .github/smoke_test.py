@@ -351,6 +351,10 @@ def main(apk):
     tap_text("Mon enfant")
     wait_for(text="Bestioles · ")
 
+    # Android Auto: the playback service is offered as a media library to the car.
+    services = adb("shell", "dumpsys", "package", PKG, check=False)
+    assert "android.media.browse.MediaBrowserService" in services, "Service Android Auto absent"
+
     no_crash()
     print("Parcours complet réussi.")
 
