@@ -1,7 +1,10 @@
 package fr.famille.lermine.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.res.painterResource
+import fr.famille.lermine.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
@@ -156,7 +159,7 @@ private fun Header(app: LermineApp, onParent: () -> Unit, night: Boolean = false
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!night) {
-            Text("Lermine", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            LermineTitle()
             Spacer(Modifier.width(12.dp))
         }
         if (onSwitchChild != null) {
@@ -178,6 +181,20 @@ private fun Header(app: LermineApp, onParent: () -> Unit, night: Boolean = false
         TimerBadge(app, night)
         Spacer(Modifier.weight(1f))
         ParentButton(onParent, night)
+    }
+}
+
+/** The ermine logo (same as the app icon) and the app name. */
+@Composable
+private fun LermineTitle() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1E9E57)),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text("Lermine", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -219,7 +236,7 @@ private fun TimerBadge(app: LermineApp, night: Boolean) {
 private fun WhoIsListening(profiles: List<Profile>, onParent: () -> Unit, onPick: (Profile) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Lermine", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            LermineTitle()
             Spacer(Modifier.weight(1f))
             ParentButton(onParent, night = false)
         }

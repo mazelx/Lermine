@@ -11,7 +11,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.NavigationBar
@@ -89,7 +89,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Parent mode is split in three tabs so each one fits on about one screen. */
-enum class ParentTab(val label: String) { TONIGHT("Ce soir"), PODCASTS("Podcasts"), SETTINGS("Réglages") }
+enum class ParentTab(val label: String) { TONIGHT("Prochaine lecture"), PODCASTS("Podcasts"), SETTINGS("Réglages") }
 
 @Composable
 fun ParentScreen(
@@ -132,7 +132,7 @@ fun ParentScreen(
                         onClick = { onTabChange(t) },
                         icon = {
                             val icon = when (t) {
-                                ParentTab.TONIGHT -> Icons.Filled.Star
+                                ParentTab.TONIGHT -> Icons.Filled.PlayArrow
                                 ParentTab.PODCASTS -> Icons.AutoMirrored.Filled.List
                                 ParentTab.SETTINGS -> Icons.Filled.Settings
                             }

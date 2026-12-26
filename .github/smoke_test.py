@@ -204,7 +204,7 @@ def main(apk):
     hide_keyboard()
     scroll_to("Télécharger aussi en 4G")
     scroll_to("Envoyer le lien")
-    tap_text("Ce soir")
+    tap_text("Prochaine lecture")
     wait_for(text="Minuterie")
 
     print("4. Minuterie 30 min")
@@ -258,7 +258,7 @@ def main(apk):
     adb("shell", "svc", "wifi", "disable", check=False)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     wait_for(text="Mes podcasts")
-    tap_text("Ce soir")
+    tap_text("Prochaine lecture")
     wait_for(text="Histoires validées (2)")
     shot("ce-soir")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
