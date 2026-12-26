@@ -295,7 +295,6 @@ def main(apk):
     scroll_to("Famille (tous les téléphones)")
     tap(scroll_to("Code famille (12 caractères)"))
     adb("shell", "input", "text", "ZZZZZZZZZZZZ")
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")  # hides the keyboard
     tap(scroll_to("Relier ce téléphone"))
     wait_for(text="Code inconnu", timeout=40)
     shot("code-inconnu")
