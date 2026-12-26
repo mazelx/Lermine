@@ -471,7 +471,8 @@ private fun UpdateCard(app: LermineApp) {
             }
             is UpdateState.Available -> {
                 Text(
-                    "Nouvelle version ${s.update.version} disponible (${formatSize(s.update.sizeBytes)})",
+                    "Nouvelle version ${s.update.version} disponible" +
+                        if (s.update.sizeBytes > 0) " (${formatSize(s.update.sizeBytes)})" else "",
                     fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.height(8.dp))

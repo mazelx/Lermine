@@ -37,6 +37,23 @@ object Http {
         throw IOException("Trop de redirections")
     }
 
+    /** Returns where [url] redirects to, without following it. */
+    fun redirectTarget(url: String): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 20_000
+            c.readTimeout = 30_000
+            c.setRequestProperty("User-Agent", USER_AGENT)
+            val code = c.responseCode
+            val location = c.getHeaderField("Location")
+            if (code !in 300..399 || location.isNullOrBlank()) throw HttpStatusException(code)
+            return URL(URL(url), location).toString()
+        } finally {
+            c.disconnect()
+        }
+    }
+
     fun fetchFeed(url: String): RssParser.Result {
         val c = open(url)
         try {

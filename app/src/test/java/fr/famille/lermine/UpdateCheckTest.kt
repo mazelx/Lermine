@@ -40,14 +40,22 @@ class UpdateCheckTest {
         assertNull(UpdateCheck.parse("""{"tag_name": "v2.0.0", "assets": []}""", "1.0.12"))
     }
 
-    /** Reads the real public release feed. Runs in CI (LIVE_FEEDS=1). */
+    @Test
+    fun readsTheReleaseTagFromThePageRedirect() {
+        val update = UpdateCheck.fromTagUrl("https://github.com/mazelx/Lermine/releases/tag/v1.0.14", "1.0.12")!!
+        assertEquals("1.0.14", update.version)
+        assertEquals("https://github.com/mazelx/Lermine/releases/download/v1.0.14/Lermine-1.0.14.apk", update.apkUrl)
+        assertNull(UpdateCheck.fromTagUrl("https://github.com/mazelx/Lermine/releases/tag/v1.0.12", "1.0.12"))
+    }
+
+    /** Reads the real public release (API, or the page if the API refuses). Runs in CI (LIVE_FEEDS=1). */
     @Test
     fun liveLatestReleaseIsReadable() {
         assumeTrue(System.getenv("LIVE_FEEDS") == "1")
-        val c = Http.open(UpdateCheck.LATEST_RELEASE_URL)
-        val body = try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() }
-        val update = UpdateCheck.parse(body, "0.0.1")
+        val update = UpdateCheck.fetchLatest("0.0.1")
         println("DERNIÈRE RELEASE : ${update?.version} ${update?.apkUrl}")
         assertTrue(update != null && update.apkUrl.endsWith(".apk"))
+        val page = UpdateCheck.fromTagUrl(Http.redirectTarget(UpdateCheck.LATEST_PAGE_URL), "0.0.1")
+        assertEquals(update?.version, page?.version)
     }
 }

@@ -50,12 +50,9 @@ class AppUpdater(private val context: Context) {
         if (s is UpdateState.Checking || s is UpdateState.Downloading || s is UpdateState.Installing) return
         _state.value = UpdateState.Checking
         _state.value = try {
-            val body = withContext(Dispatchers.IO) {
-                val c = Http.open(UpdateCheck.LATEST_RELEASE_URL)
-                try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() }
-            }
+            val update = withContext(Dispatchers.IO) { UpdateCheck.fetchLatest(currentVersion) }
             lastCheck = System.currentTimeMillis()
-            UpdateCheck.parse(body, currentVersion)?.let { UpdateState.Available(it) } ?: UpdateState.UpToDate
+            update?.let { UpdateState.Available(it) } ?: UpdateState.UpToDate
         } catch (e: Exception) {
             UpdateState.Failed("Vérification impossible (pas de connexion ?)", null)
         }
