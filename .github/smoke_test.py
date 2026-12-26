@@ -333,7 +333,7 @@ def main(apk):
     tap_text("Enregistrer")
     time.sleep(1)
     scroll_top()
-    wait_for(text="Emma", exact=False)
+    scroll_to("Emma", exact=False)
     shot("enfants")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     wait_for(text="Qui écoute ?")
