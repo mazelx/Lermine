@@ -295,7 +295,9 @@ def main(apk):
     shot("partage")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
-    print("10. Deuxième enfant et « Qui écoute ? »")
+    print("10. Code famille inconnu, deuxième enfant et « Qui écoute ? »")
+    adb("shell", "svc", "wifi", "enable", check=False)
+    time.sleep(8)
     if PKG not in resumed_activity():
         adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
     tap_text("Réglages", timeout=30)
@@ -304,7 +306,8 @@ def main(apk):
     tap(scroll_to("Code famille (12 caractères)"))
     adb("shell", "input", "text", "ZZZZZZZZZZZZ")
     tap(scroll_to("Relier ce téléphone"))
-    wait_for(text="Code inconnu", timeout=40)
+    time.sleep(5)
+    scroll_to("Code inconnu", exact=False)
     shot("code-inconnu")
     tap(scroll_to("Ajouter un enfant"))
     tap(wait_for(text="Prénom"))
