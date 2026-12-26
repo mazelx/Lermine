@@ -731,7 +731,7 @@ private fun UpdateCard(app: LermineApp) {
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = { scope.launch { updater.downloadAndInstall(s.update) } }) { Text("Mettre à jour") }
                 Text(
-                    "Téléchargement en Wi-Fi. Android demandera peut-être de confirmer. Les histoires sont conservées.",
+                    "Fonctionne en Wi-Fi comme en 4G. Android demandera peut-être de confirmer. Les histoires sont conservées.",
                     color = Color.Gray, fontSize = 14.sp,
                 )
             }

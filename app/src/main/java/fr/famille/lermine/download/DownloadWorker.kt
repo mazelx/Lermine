@@ -76,16 +76,16 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 }
 
-/** Whether downloads may use mobile data (parent setting, off by default: Wi-Fi only). */
+/** Whether downloads may use mobile data (parent setting, on by default). */
 object DownloadNetwork {
-    val allowMobile = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val allowMobile = kotlinx.coroutines.flow.MutableStateFlow(true)
 }
 
 class WorkManagerScheduler(private val context: Context) : DownloadScheduler {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     init {
-        DownloadNetwork.allowMobile.value = prefs.getBoolean("mobileDownloads", false)
+        DownloadNetwork.allowMobile.value = prefs.getBoolean("mobileDownloads", true)
     }
 
     /** Changes the setting and re-queues waiting downloads with the new network rule. */
@@ -96,6 +96,9 @@ class WorkManagerScheduler(private val context: Context) : DownloadScheduler {
     }
 
     override fun schedule(episodeId: String) = enqueue(episodeId, ExistingWorkPolicy.KEEP)
+
+    /** At start-up: waiting downloads get the current network rule (they may predate it). */
+    fun requeue(ids: List<String>) = ids.forEach { enqueue(it, ExistingWorkPolicy.REPLACE) }
 
     private fun enqueue(episodeId: String, policy: ExistingWorkPolicy) {
         val network = if (DownloadNetwork.allowMobile.value) NetworkType.CONNECTED else NetworkType.UNMETERED

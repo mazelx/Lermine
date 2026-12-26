@@ -54,8 +54,6 @@ class LermineApp : Application() {
         }, scope)
         library.onSyncChange = { family.requestSync() }
         store.onChange = { family.requestSync(delayMs = 30_000) }
-        library.state.value.saved
-            .filter { it.status == DownloadStatus.QUEUED }
-            .forEach { scheduler.schedule(it.id) }
+        scheduler.requeue(library.state.value.saved.filter { it.status == DownloadStatus.QUEUED }.map { it.id })
     }
 }

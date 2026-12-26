@@ -32,7 +32,7 @@ sealed interface UpdateState {
     data class Failed(val message: String, val update: AvailableUpdate?) : UpdateState
 }
 
-/** Checks GitHub's latest release, downloads the APK on Wi-Fi and hands it to the system installer. */
+/** Checks GitHub's latest release, downloads the APK (Wi-Fi or mobile data) and hands it to the system installer. */
 class AppUpdater(private val context: Context) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state
@@ -59,11 +59,6 @@ class AppUpdater(private val context: Context) {
     }
 
     suspend fun downloadAndInstall(update: AvailableUpdate) {
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        if (cm.isActiveNetworkMetered) {
-            _state.value = UpdateState.Failed("Connecte le téléphone au Wi-Fi pour télécharger la mise à jour.", update)
-            return
-        }
         if (!context.packageManager.canRequestPackageInstalls()) {
             _state.value = UpdateState.NeedsPermission(update)
             return
