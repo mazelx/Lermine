@@ -100,6 +100,12 @@ def scroll_to(text, exact=True):
     return wait_for(text=text, exact=exact, timeout=5)
 
 
+def hide_keyboard():
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method", check=False):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(1)
+
+
 def scroll_top():
     w, h = screen_size()
     for _ in range(6):
@@ -305,6 +311,7 @@ def main(apk):
     scroll_to("Famille (tous les téléphones)")
     tap(scroll_to("Code famille (12 caractères)"))
     adb("shell", "input", "text", "ZZZZZZZZZZZZ")
+    hide_keyboard()
     tap(scroll_to("Relier ce téléphone"))
     time.sleep(5)
     scroll_to("Code inconnu", exact=False)
@@ -313,6 +320,7 @@ def main(apk):
     tap(wait_for(text="Prénom"))
     adb("shell", "input", "text", "Emma")
     time.sleep(1)
+    hide_keyboard()
     tap_text("Enregistrer")
     wait_for(text="Emma", exact=False)
     shot("enfants")
