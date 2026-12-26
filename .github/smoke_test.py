@@ -331,6 +331,8 @@ def main(apk):
     time.sleep(1)
     hide_keyboard()
     tap_text("Enregistrer")
+    time.sleep(1)
+    scroll_top()
     wait_for(text="Emma", exact=False)
     shot("enfants")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
