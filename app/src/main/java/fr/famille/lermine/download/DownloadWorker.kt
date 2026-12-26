@@ -76,12 +76,33 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 }
 
+/** Whether downloads may use mobile data (parent setting, off by default: Wi-Fi only). */
+object DownloadNetwork {
+    val allowMobile = kotlinx.coroutines.flow.MutableStateFlow(false)
+}
+
 class WorkManagerScheduler(private val context: Context) : DownloadScheduler {
-    override fun schedule(episodeId: String) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    init {
+        DownloadNetwork.allowMobile.value = prefs.getBoolean("mobileDownloads", false)
+    }
+
+    /** Changes the setting and re-queues waiting downloads with the new network rule. */
+    fun setAllowMobile(allow: Boolean, waiting: List<String>) {
+        prefs.edit().putBoolean("mobileDownloads", allow).apply()
+        DownloadNetwork.allowMobile.value = allow
+        waiting.forEach { enqueue(it, ExistingWorkPolicy.REPLACE) }
+    }
+
+    override fun schedule(episodeId: String) = enqueue(episodeId, ExistingWorkPolicy.KEEP)
+
+    private fun enqueue(episodeId: String, policy: ExistingWorkPolicy) {
+        val network = if (DownloadNetwork.allowMobile.value) NetworkType.CONNECTED else NetworkType.UNMETERED
         val request = OneTimeWorkRequestBuilder<DownloadWorker>()
             .setConstraints(
                 Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.UNMETERED)
+                    .setRequiredNetworkType(network)
                     .setRequiresStorageNotLow(true)
                     .build()
             )
@@ -89,7 +110,7 @@ class WorkManagerScheduler(private val context: Context) : DownloadScheduler {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .addTag("download")
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(name(episodeId), ExistingWorkPolicy.KEEP, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(name(episodeId), policy, request)
     }
 
     override fun cancel(episodeId: String) {

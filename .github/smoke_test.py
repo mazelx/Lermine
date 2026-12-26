@@ -201,6 +201,8 @@ def main(apk):
         time.sleep(10)
     assert answer, "Le code inconnu n'a pas été refusé"
     shot("code-inconnu")
+    hide_keyboard()
+    scroll_to("Télécharger aussi en 4G")
     scroll_to("Envoyer le lien")
     tap_text("Ce soir")
     wait_for(text="Minuterie")

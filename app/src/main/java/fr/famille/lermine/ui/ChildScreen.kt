@@ -76,6 +76,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.famille.lermine.LermineApp
 import fr.famille.lermine.data.DownloadStatus
 import fr.famille.lermine.data.Profile
+import fr.famille.lermine.download.DownloadNetwork
 import fr.famille.lermine.data.SavedEpisode
 import fr.famille.lermine.data.Text as TextUtil
 import fr.famille.lermine.playback.PlayerConnection
@@ -104,6 +105,7 @@ fun ChildScreen(
         return
     }
     val activeId = state.activeProfile?.id
+    val waiting = state.saved.count { activeId in it.owners && it.status != DownloadStatus.READY }
     val episodes = remember(state) {
         val titles = state.feeds.associate { it.url to it.title }
         state.saved
@@ -134,7 +136,7 @@ fun ChildScreen(
         ListeningScreen(current, player, connection, app, onParent, onClose = { listening = false })
     } else {
         val switch: (() -> Unit)? = if (state.profiles.size > 1) ({ onChosen(false) }) else null
-        EpisodeList(episodes, currentId, app, onParent, switch) { ep ->
+        EpisodeList(episodes, waiting, currentId, app, onParent, switch) { ep ->
             connection.play(ep.saved.id)
             listening = true
         }
@@ -243,6 +245,7 @@ private fun WhoIsListening(profiles: List<Profile>, onParent: () -> Unit, onPick
 @Composable
 private fun EpisodeList(
     episodes: List<ChildEpisode>,
+    waiting: Int,
     currentId: String?,
     app: LermineApp,
     onParent: () -> Unit,
@@ -263,8 +266,14 @@ private fun EpisodeList(
         Header(app, onParent, onSwitchChild = onSwitchChild)
         if (episodes.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                val mobile = DownloadNetwork.allowMobile.collectAsStateWithLifecycle().value
+                val where = if (mobile) "dès que le téléphone aura du réseau" else "dès que le téléphone sera en Wi-Fi"
                 Text(
-                    "Pas encore d'histoire ici.\nDemande à un parent d'en ajouter !",
+                    when {
+                        waiting == 1 -> "Une histoire arrive $where. 📶"
+                        waiting > 1 -> "$waiting histoires arrivent $where. 📶"
+                        else -> "Pas encore d'histoire ici.\nDemande à un parent d'en ajouter !"
+                    },
                     fontSize = 22.sp, textAlign = TextAlign.Center, lineHeight = 30.sp,
                 )
             }

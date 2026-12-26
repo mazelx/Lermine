@@ -17,6 +17,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -72,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.famille.lermine.LermineApp
 import fr.famille.lermine.data.DownloadStatus
 import fr.famille.lermine.data.Feed
+import fr.famille.lermine.download.DownloadNetwork
 import fr.famille.lermine.data.Profile
 import fr.famille.lermine.data.SavedEpisode
 import fr.famille.lermine.playback.PlayerConnection
@@ -529,7 +531,27 @@ private fun StorageCard(app: LermineApp, count: Int) {
         Spacer(Modifier.height(4.dp))
         Text("${formatSize(sizes.first)} utilisés par Lermine · ${formatSize(sizes.second)} libres sur le téléphone")
         Spacer(Modifier.height(4.dp))
-        Text("Les téléchargements se font uniquement en Wi-Fi.", color = Color.Gray, fontSize = 14.sp)
+        Spacer(Modifier.height(8.dp))
+        val mobile by DownloadNetwork.allowMobile.collectAsStateWithLifecycle()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Télécharger aussi en 4G", fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (mobile) "Utilise le forfait mobile (10 à 30 Mo par histoire)."
+                    else "Désactivé : les histoires se téléchargent seulement en Wi-Fi.",
+                    color = Color.Gray, fontSize = 14.sp,
+                )
+            }
+            Switch(
+                checked = mobile,
+                onCheckedChange = { allow ->
+                    val waiting = app.library.state.value.saved
+                        .filter { it.status != DownloadStatus.READY }
+                        .map { it.id }
+                    app.downloads.setAllowMobile(allow, waiting)
+                },
+            )
+        }
     }
 }
 
@@ -588,7 +610,7 @@ private fun SavedRow(
 
 fun statusLabel(saved: SavedEpisode, progress: Float?): String = when (saved.status) {
     DownloadStatus.READY -> "✓ Prête (${formatSize(saved.sizeBytes)})"
-    DownloadStatus.QUEUED -> "En attente du Wi-Fi…"
+    DownloadStatus.QUEUED -> if (DownloadNetwork.allowMobile.value) "En attente de connexion…" else "En attente du Wi-Fi…"
     DownloadStatus.DOWNLOADING -> "Téléchargement… ${((progress ?: 0f) * 100).toInt()} %"
     DownloadStatus.FAILED -> "Échec du téléchargement"
 }

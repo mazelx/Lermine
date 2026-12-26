@@ -28,6 +28,8 @@ class LermineApp : Application() {
         private set
     lateinit var family: FamilySync
         private set
+    lateinit var downloads: WorkManagerScheduler
+        private set
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
@@ -38,6 +40,7 @@ class LermineApp : Application() {
         pins = PinStore(this)
         updater = AppUpdater(this)
         val scheduler = WorkManagerScheduler(this)
+        downloads = scheduler
         library = Library(filesDir, scheduler, positions)
         val prefs = getSharedPreferences("family", Context.MODE_PRIVATE)
         family = FamilySync(library, store, FirestoreFamilyDoc(), object : FamilySync.CodeStore {
