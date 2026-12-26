@@ -333,7 +333,12 @@ def main(apk):
     tap_text("Enregistrer")
     time.sleep(2)
     shot("enfants")
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    for _ in range(3):
+        hide_keyboard()
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(2)
+        if find(text="Qui écoute ?"):
+            break
     wait_for(text="Qui écoute ?")
     wait_for(text="Emma", exact=True)
     shot("qui-ecoute")
