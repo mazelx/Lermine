@@ -325,7 +325,6 @@ def main(apk):
         adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
     tap_text("Réglages", timeout=30)
     scroll_top()
-    scroll_to("Famille (tous les téléphones)")
     tap(scroll_to("Ajouter un enfant"))
     tap(wait_for(text="Prénom"))
     adb("shell", "input", "text", "Emma")
