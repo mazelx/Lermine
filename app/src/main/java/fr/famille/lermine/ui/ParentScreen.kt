@@ -471,7 +471,7 @@ private fun FamilyCard(app: LermineApp) {
             val line = when {
                 status.running -> "Synchronisation…"
                 status.error != null -> status.error!!
-                status.lastOkAt > 0 -> "Relié · synchronisé à ${formatTime(status.lastOkAt)} ✓"
+                status.lastOkAt > 0 -> "Relié · synchronisé à ${clockTime(status.lastOkAt)} ✓"
                 else -> "Relié à la famille"
             }
             Text(line, color = if (status.error != null && !status.running) Color(0xFFB3261E) else Color.Unspecified)
@@ -495,7 +495,7 @@ private fun FamilyCard(app: LermineApp) {
     }
 }
 
-private fun formatTime(ms: Long): String =
+private fun clockTime(ms: Long): String =
     java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(ms))
 
 @Composable
