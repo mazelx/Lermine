@@ -312,9 +312,20 @@ def main(apk):
     tap(scroll_to("Code famille (12 caractères)"))
     adb("shell", "input", "text", "ZZZZZZZZZZZZ")
     hide_keyboard()
-    tap(scroll_to("Relier ce téléphone"))
-    time.sleep(5)
-    scroll_to("Code inconnu", exact=False)
+    answer = None
+    for attempt in range(3):
+        tap(scroll_to("Relier ce téléphone"))
+        end = time.time() + 50
+        while time.time() < end and not answer:
+            ns = nodes()
+            answer = find(text="Code inconnu", ns=ns) or find(text="impossible", ns=ns)
+            time.sleep(1.5)
+        print("    réponse :", answer and answer["text"])
+        if answer and "Code inconnu" in answer["text"]:
+            break
+        answer = None
+        time.sleep(10)
+    assert answer, "Le code inconnu n'a pas été refusé"
     shot("code-inconnu")
     tap(scroll_to("Ajouter un enfant"))
     tap(wait_for(text="Prénom"))

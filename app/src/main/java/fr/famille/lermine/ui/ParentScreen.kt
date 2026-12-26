@@ -448,6 +448,9 @@ private fun FamilyCard(app: LermineApp) {
                 label = { Text("Code famille (12 caractères)") },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
             )
+            message?.let {
+                Text(it, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFB3261E))
+            }
             Text(
                 "Les histoires de ce téléphone seront remplacées par celles de la famille, si elle en a déjà.",
                 color = Color.Gray, fontSize = 13.sp,
@@ -468,6 +471,7 @@ private fun FamilyCard(app: LermineApp) {
                 },
             ) { Text(if (busy) "Vérification…" else "Relier ce téléphone") }
         } else {
+            message?.let { Text(it, fontSize = 14.sp) }
             val line = when {
                 status.running -> "Synchronisation…"
                 status.error != null -> status.error!!
@@ -482,7 +486,6 @@ private fun FamilyCard(app: LermineApp) {
                 TextButton(onClick = { confirmUnlink = true }) { Text("Délier") }
             }
         }
-        message?.let { Text(it, fontSize = 14.sp) }
     }
     if (confirmUnlink) {
         AlertDialog(
