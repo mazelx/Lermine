@@ -49,7 +49,7 @@ class PlaybackService : MediaSessionService() {
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
-                    player.currentMediaItem?.mediaId?.let { app.positions.set(it, 0) }
+                    player.currentMediaItem?.mediaId?.let { app.positions.markDone(it) }
                     app.sleepTimer.onEpisodeEnded()
                     player.volume = 1f
                 }

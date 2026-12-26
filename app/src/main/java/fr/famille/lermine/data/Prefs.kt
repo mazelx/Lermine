@@ -17,18 +17,35 @@ class PrefsPositionStore(context: Context, private val activeProfile: () -> Stri
     /** Called when the active child's position changes (for the family sync). */
     @Volatile var onChange: (() -> Unit)? = null
 
+    /** Bumped on every change, so screens can refresh (positions also arrive from other phones). */
+    val revision = kotlinx.coroutines.flow.MutableStateFlow(0L)
+
     private fun key(profileId: String, id: String) = profileId + "\t" + id
 
     private fun read(k: String): Position? {
         val v = prefs.getString(k, null) ?: return null
-        val ms = v.substringBefore(':').toLongOrNull() ?: return null
-        return Position(ms, v.substringAfter(':', "0").toLongOrNull() ?: 0)
+        val parts = v.split(':')
+        val ms = parts[0].toLongOrNull() ?: return null
+        return Position(ms, parts.getOrNull(1)?.toLongOrNull() ?: 0, parts.getOrNull(2) == "1")
+    }
+
+    private fun write(k: String, p: Position) {
+        prefs.edit().putString(k, "${p.ms}:${p.at}:${if (p.done) 1 else 0}").apply()
+        revision.value++
     }
 
     override fun get(id: String): Long = read(key(activeProfile(), id))?.ms ?: legacy.getLong(id, 0L)
 
     override fun set(id: String, ms: Long) {
-        prefs.edit().putString(key(activeProfile(), id), "$ms:${System.currentTimeMillis()}").apply()
+        val k = key(activeProfile(), id)
+        write(k, Position(ms, System.currentTimeMillis(), read(k)?.done == true))
+        onChange?.invoke()
+    }
+
+    override fun isDone(id: String): Boolean = read(key(activeProfile(), id))?.done == true
+
+    override fun markDone(id: String) {
+        write(key(activeProfile(), id), Position(0, System.currentTimeMillis(), done = true))
         onChange?.invoke()
     }
 
@@ -44,12 +61,18 @@ class PrefsPositionStore(context: Context, private val activeProfile: () -> Stri
     override fun put(profileId: String, id: String, position: Position) {
         val k = key(profileId, id)
         val current = read(k)
-        if (current == null || position.at > current.at) prefs.edit().putString(k, "${position.ms}:${position.at}").apply()
+        if (current == null || position.at > current.at) {
+            // "Listened" sticks: a newer position from a phone that didn't know it yet keeps it.
+            write(k, position.copy(done = position.done || current?.done == true))
+        } else if (position.done && !current.done) {
+            write(k, current.copy(done = true))
+        }
     }
 
     override fun clear(profileId: String, id: String) {
         prefs.edit().remove(key(profileId, id)).apply()
         legacy.edit().remove(id).apply()
+        revision.value++
     }
 }
 

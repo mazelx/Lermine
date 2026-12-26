@@ -21,6 +21,9 @@ class LermineApp : Application() {
         private set
     lateinit var positions: PositionStore
         private set
+    /** Changes whenever a listening position or "listened" mark changes. */
+    lateinit var positionsRevision: kotlinx.coroutines.flow.StateFlow<Long>
+        private set
     lateinit var pins: PinStore
         private set
     val sleepTimer = SleepTimer()
@@ -37,6 +40,7 @@ class LermineApp : Application() {
         // The library is created just below; positions follow its active child.
         val store = PrefsPositionStore(this) { library.active }
         positions = store
+        positionsRevision = store.revision
         pins = PinStore(this)
         updater = AppUpdater(this)
         val scheduler = WorkManagerScheduler(this)

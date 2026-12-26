@@ -46,10 +46,13 @@ class FamilySyncTest {
         override fun get(id: String) = map[active() to id]?.ms ?: 0L
         override fun set(id: String, ms: Long) { map[active() to id] = Position(ms, ++clock) }
         override fun clear(id: String) { map.remove(active() to id) }
+        override fun isDone(id: String) = map[active() to id]?.done == true
+        override fun markDone(id: String) { map[active() to id] = Position(0, ++clock, done = true) }
         override fun all(profileId: String) = map.filterKeys { it.first == profileId }.mapKeys { it.key.second }
         override fun put(profileId: String, id: String, position: Position) {
             val current = map[profileId to id]
-            if (current == null || position.at > current.at) map[profileId to id] = position
+            if (current == null || position.at > current.at) map[profileId to id] = position.copy(done = position.done || current?.done == true)
+            else if (position.done && !current.done) map[profileId to id] = current.copy(done = true)
         }
         override fun clear(profileId: String, id: String) { map.remove(profileId to id) }
     }
@@ -120,6 +123,18 @@ class FamilySyncTest {
         assertTrue("pirates" in a.scheduled)
         a.library.setActive(leo.id)
         assertEquals(120_000L, a.positions.get("titanic"))
+
+        // Léo finishes the story on A: B shows it as listened, even after B saves a newer position.
+        a.positions.clock = 9_000
+        a.positions.markDone("titanic")
+        b.positions.clock = 9_500
+        b.positions.set("titanic", 3_000)
+        a.sync.syncNow()
+        b.sync.syncNow()
+        a.sync.syncNow()
+        assertTrue(b.positions.isDone("titanic"))
+        assertTrue(a.positions.isDone("titanic"))
+        assertEquals(3_000L, a.positions.get("titanic"))
 
         // Removing a child on A removes it and its stories on B.
         a.library.removeProfile(emma.id)

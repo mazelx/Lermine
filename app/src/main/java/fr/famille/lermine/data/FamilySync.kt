@@ -238,7 +238,10 @@ class FamilySync(
             val stories = library.syncedStories(profile.id)
             val ids = stories.map { it.episode.id }.toSet()
             // Only positions of the child's current stories travel.
-            val newer = positions.all(profile.id).filter { (id, pos) -> id in ids && pos.at > (remotePositions[id]?.at ?: -1) }
+            val newer = positions.all(profile.id).filter { (id, pos) ->
+                val r = remotePositions[id]
+                id in ids && (r == null || pos.at > r.at || (pos.done && !r.done))
+            }
             if (newer.isNotEmpty()) push = true
             if (push) {
                 val merged = (remotePositions + newer).filterKeys { it in ids }

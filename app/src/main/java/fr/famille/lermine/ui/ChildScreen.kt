@@ -371,7 +371,9 @@ private fun FeedFilter(feeds: List<String>, selected: Set<String>, onToggle: (St
 private fun EpisodeRow(ep: ChildEpisode, selected: Boolean, app: LermineApp, onClick: () -> Unit) {
     val saved = ep.saved
     val duration = saved.episode.durationSec * 1000
-    val position = remember(saved.id, selected) { app.positions.get(saved.id) }
+    val revision by app.positionsRevision.collectAsStateWithLifecycle()
+    val position = remember(saved.id, selected, revision) { app.positions.get(saved.id) }
+    val done = remember(saved.id, revision) { app.positions.isDone(saved.id) }
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -399,6 +401,7 @@ private fun EpisodeRow(ep: ChildEpisode, selected: Boolean, app: LermineApp, onC
                     if (duration > 0) "${(duration / 1000 + 59) / 60} min" else null,
                 ).joinToString(" · ")
                 if (meta.isNotEmpty()) Text(meta, fontSize = 14.sp, color = Color.Gray)
+                if (done) Text("✓ Écoutée", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF2E7D32))
                 if (position > 5_000 && duration > 0) {
                     LinearProgressIndicator(
                         progress = { (position.toFloat() / duration).coerceIn(0f, 1f) },

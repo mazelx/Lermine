@@ -57,7 +57,7 @@ data class LibraryState(
 
 /** Listening position of one story for one child, with the time it was saved. */
 @Serializable
-data class Position(val ms: Long, val at: Long)
+data class Position(val ms: Long, val at: Long, val done: Boolean = false)
 
 // ---- Family copy, stored as JSON strings in one Firestore document per family ----
 
@@ -99,6 +99,9 @@ interface PositionStore {
     fun get(id: String): Long
     fun set(id: String, ms: Long)
     fun clear(id: String)
+    /** Listened to the end at least once (kept when the story is played again). */
+    fun isDone(id: String): Boolean = false
+    fun markDone(id: String) = set(id, 0)
 }
 
 /** Positions of every child, for the family sync. */
