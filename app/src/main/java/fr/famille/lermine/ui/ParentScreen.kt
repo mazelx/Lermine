@@ -318,7 +318,7 @@ private fun SettingsTab(app: LermineApp, onChangePin: () -> Unit) {
         }
         item {
             Text(
-                "Aucune publicité, aucune donnée collectée.",
+                "Aucune publicité. Rien n'est collecté : seule la base de ta famille reçoit les listes, si tu relies les téléphones.",
                 Modifier.padding(horizontal = 20.dp), fontSize = 13.sp, color = Color.Gray,
             )
         }

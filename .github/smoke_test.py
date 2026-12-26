@@ -100,6 +100,13 @@ def scroll_to(text, exact=True):
     return wait_for(text=text, exact=exact, timeout=5)
 
 
+def scroll_top():
+    w, h = screen_size()
+    for _ in range(6):
+        adb("shell", "input", "swipe", str(w // 2), str(h // 3), str(w // 2), str(h * 5 // 6), "300")
+        time.sleep(0.5)
+
+
 def type_pin(pin):
     for d in pin:
         tap_text(d)
@@ -292,6 +299,7 @@ def main(apk):
     if PKG not in resumed_activity():
         adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
     tap_text("Réglages", timeout=30)
+    scroll_top()
     scroll_to("Famille (tous les téléphones)")
     tap(scroll_to("Code famille (12 caractères)"))
     adb("shell", "input", "text", "ZZZZZZZZZZZZ")
