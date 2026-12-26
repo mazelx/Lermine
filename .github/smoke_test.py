@@ -358,8 +358,23 @@ def update_test(old_apk, expected):
     wait_for(text="Code parent")
     type_pin("1234")
 
-    print("2. Mise à jour proposée")
-    found = wait_for(text="Nouvelle version", timeout=90)
+    print("2. Mise à jour proposée (onglet Réglages)")
+    tap_text("Réglages", timeout=30)
+    found = None
+    for attempt in range(4):
+        end = time.time() + 30
+        while time.time() < end and not found:
+            ns = nodes()
+            found = find(text="Nouvelle version", ns=ns)
+            if found or find(text="Vérification impossible", ns=ns):
+                break
+            time.sleep(1.5)
+        if found:
+            break
+        print("    pas encore de réseau, nouvel essai")
+        time.sleep(10)
+        tap_text("Réessayer", timeout=10)
+    found = found or wait_for(text="Nouvelle version", timeout=30)
     print("   ", found["text"])
     shot("maj-proposee")
     adb("shell", "appops", "set", PKG, "REQUEST_INSTALL_PACKAGES", "allow", check=False)
