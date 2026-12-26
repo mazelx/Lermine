@@ -95,7 +95,7 @@ class FirestoreFamilyDoc(
     override fun familyExists(code: String): Boolean {
         // Points' rules allow reading a family by its code; the mask avoids downloading its data.
         val (status, _) = try {
-            request("GET", "families/$code", listOf("mask.fieldPaths" to "__lermine__"))
+            request("GET", "families/$code", listOf("mask.fieldPaths" to "lermineCheck"))
         } catch (e: FamilyRulesException) {
             return false
         }
