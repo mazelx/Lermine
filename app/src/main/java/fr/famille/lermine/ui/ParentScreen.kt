@@ -63,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,6 +72,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.famille.lermine.LermineApp
 import fr.famille.lermine.data.DownloadStatus
 import fr.famille.lermine.data.Feed
+import fr.famille.lermine.data.Profile
 import fr.famille.lermine.data.SavedEpisode
 import fr.famille.lermine.playback.PlayerConnection
 import fr.famille.lermine.playback.TimerMode
@@ -166,6 +168,14 @@ private fun TonightTab(app: LermineApp, connection: PlayerConnection, onOpenFeed
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { TimerCard(app) }
+        if (state.profiles.size > 1) {
+            item {
+                ChildPicker(state.profiles, state.activeProfile?.id) { id ->
+                    if (id != state.active) connection.stop()
+                    library.setActive(id)
+                }
+            }
+        }
         item {
             Button(
                 onClick = { onOpenFeed(null) },
@@ -176,8 +186,15 @@ private fun TonightTab(app: LermineApp, connection: PlayerConnection, onOpenFeed
                 Text("Ajouter des histoires", fontSize = 17.sp)
             }
         }
-        item { SectionTitle("Histoires validées (${state.saved.size})") }
-        if (state.saved.isEmpty()) {
+        val child = state.activeProfile
+        val mine = state.saved.filter { child?.id in it.owners }
+        item {
+            SectionTitle(
+                if (state.profiles.size > 1 && child != null) "Histoires de ${child.name} (${mine.size})"
+                else "Histoires validées (${mine.size})",
+            )
+        }
+        if (mine.isEmpty()) {
             item {
                 Text(
                     "Aucune pour l'instant. Touche « Ajouter des histoires », puis « Valider » sur celles qui te plaisent.",
@@ -185,7 +202,7 @@ private fun TonightTab(app: LermineApp, connection: PlayerConnection, onOpenFeed
                 )
             }
         }
-        items(state.saved, key = { "saved-" + it.id }) { saved ->
+        items(mine, key = { "saved-" + it.id }) { saved ->
             SavedRow(
                 saved = saved,
                 progress = progress[saved.id],
@@ -292,6 +309,8 @@ private fun SettingsTab(app: LermineApp, onChangePin: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { UpdateCard(app) }
+        item { ChildrenCard(app) }
+        item { FamilyCard(app) }
         item { StorageCard(app, state.saved.size) }
         item { ShareCard() }
         item {
@@ -305,6 +324,179 @@ private fun SettingsTab(app: LermineApp, onChangePin: () -> Unit) {
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun ChildPicker(profiles: List<Profile>, activeId: String?, onPick: (String) -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        Text("Pour quel enfant ?", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (p in profiles) {
+                FilterChip(
+                    selected = p.id == activeId,
+                    onClick = { onPick(p.id) },
+                    label = { Text("${p.emoji} ${p.name}", fontSize = 16.sp, maxLines = 1) },
+                )
+            }
+        }
+    }
+}
+
+private val CHILD_EMOJIS = listOf("🦊", "🐻", "🐰", "🦁", "🐼", "🐯", "🐸", "🦉", "🐢", "🦄", "🐬", "🐿️")
+
+@Composable
+private fun ChildrenCard(app: LermineApp) {
+    val state by app.library.state.collectAsStateWithLifecycle()
+    var editing by remember { mutableStateOf<Profile?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<Profile?>(null) }
+    ParentCard {
+        Text("Enfants", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text(
+            "Chaque enfant a ses histoires et reprend là où il s'était arrêté.",
+            color = Color.Gray, fontSize = 14.sp,
+        )
+        for (p in state.profiles) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${p.emoji}  ${p.name}", Modifier.weight(1f), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton(onClick = { editing = p }) { Icon(Icons.Filled.Edit, contentDescription = "Modifier ${p.name}") }
+                if (state.profiles.size > 1) {
+                    IconButton(onClick = { removing = p }) { Icon(Icons.Filled.Delete, contentDescription = "Supprimer ${p.name}") }
+                }
+            }
+        }
+        OutlinedButton(onClick = { adding = true }) {
+            Icon(Icons.Filled.Add, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text("Ajouter un enfant")
+        }
+    }
+    if (adding) {
+        ProfileDialog(null, onDismiss = { adding = false }) { name, emoji ->
+            app.library.addProfile(name, emoji)
+            adding = false
+        }
+    }
+    editing?.let { p ->
+        ProfileDialog(p, onDismiss = { editing = null }) { name, emoji ->
+            app.library.editProfile(p.id, name, emoji)
+            editing = null
+        }
+    }
+    removing?.let { p ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Supprimer ${p.name} ?") },
+            text = { Text("Ses histoires seront retirées (sur tous les téléphones reliés à la famille).") },
+            confirmButton = { TextButton(onClick = { app.library.removeProfile(p.id); removing = null }) { Text("Supprimer") } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Annuler") } },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun ProfileDialog(profile: Profile?, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var name by remember { mutableStateOf(profile?.name ?: "") }
+    var emoji by remember { mutableStateOf(profile?.emoji ?: CHILD_EMOJIS.first()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (profile == null) "Nouvel enfant" else "Modifier") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it }, singleLine = true,
+                    label = { Text("Prénom") }, modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (e in CHILD_EMOJIS) {
+                        FilterChip(selected = e == emoji, onClick = { emoji = e }, label = { Text(e, fontSize = 22.sp) })
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = { onSave(name, emoji) }) { Text("Enregistrer") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+    )
+}
+
+@Composable
+private fun FamilyCard(app: LermineApp) {
+    val family = app.family
+    val status by family.status.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var confirmUnlink by remember { mutableStateOf(false) }
+    ParentCard {
+        Text("Famille (tous les téléphones)", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        if (!status.linked) {
+            Text(
+                "Avec le code famille de Points, chaque enfant retrouve ses histoires sur n'importe quel téléphone de la famille.",
+                color = Color.Gray, fontSize = 14.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it; message = null },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Code famille (12 caractères)") },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+            )
+            Text(
+                "Les histoires de ce téléphone seront remplacées par celles de la famille, si elle en a déjà.",
+                color = Color.Gray, fontSize = 13.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Button(
+                enabled = !busy && code.isNotBlank(),
+                onClick = {
+                    busy = true
+                    message = null
+                    scope.launch {
+                        message = family.join(code).fold(
+                            onSuccess = { code = ""; "Téléphone relié à la famille ✓" },
+                            onFailure = { it.message ?: "Impossible de relier ce téléphone" },
+                        )
+                        busy = false
+                    }
+                },
+            ) { Text(if (busy) "Vérification…" else "Relier ce téléphone") }
+        } else {
+            val line = when {
+                status.running -> "Synchronisation…"
+                status.error != null -> status.error!!
+                status.lastOkAt > 0 -> "Relié · synchronisé à ${formatTime(status.lastOkAt)} ✓"
+                else -> "Relié à la famille"
+            }
+            Text(line, color = if (status.error != null && !status.running) Color(0xFFB3261E) else Color.Unspecified)
+            Text("Code : ${family.code}", color = Color.Gray, fontSize = 14.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(enabled = !status.running, onClick = { scope.launch { family.syncNow() } }) { Text("Synchroniser") }
+                TextButton(onClick = { confirmUnlink = true }) { Text("Délier") }
+            }
+        }
+        message?.let { Text(it, fontSize = 14.sp) }
+    }
+    if (confirmUnlink) {
+        AlertDialog(
+            onDismissRequest = { confirmUnlink = false },
+            title = { Text("Délier ce téléphone ?") },
+            text = { Text("Il garde ses histoires mais ne suit plus les changements de la famille.") },
+            confirmButton = { TextButton(onClick = { family.unlink(); confirmUnlink = false }) { Text("Délier") } },
+            dismissButton = { TextButton(onClick = { confirmUnlink = false }) { Text("Annuler") } },
+        )
+    }
+}
+
+private fun formatTime(ms: Long): String =
+    java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(ms))
 
 @Composable
 private fun SectionTitle(text: String) {

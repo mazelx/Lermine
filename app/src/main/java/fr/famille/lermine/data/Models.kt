@@ -28,14 +28,53 @@ data class SavedEpisode(
     val status: DownloadStatus = DownloadStatus.QUEUED,
     val sizeBytes: Long = 0,
     val hasImage: Boolean = false,
+    /** Ids of the children (profiles) this story was validated for. */
+    val owners: List<String> = emptyList(),
 ) {
     val id: String get() = episode.id
 }
 
+/** One child. Stories and listening positions are kept per profile. */
+@Serializable
+data class Profile(val id: String, val name: String, val emoji: String)
+
 @Serializable
 data class LibraryState(
     val feeds: List<Feed> = emptyList(),
+    /** Every story on this phone; [SavedEpisode.owners] says for which children. */
     val saved: List<SavedEpisode> = emptyList(),
+    val profiles: List<Profile> = emptyList(),
+    /** The child using the app on this phone (never synced). */
+    val active: String = "",
+    // Last change time of each synced part, compared with the family copy (last change wins).
+    val feedsAt: Long = 0,
+    val profilesAt: Long = 0,
+    val listsAt: Map<String, Long> = emptyMap(),
+) {
+    val activeProfile: Profile? get() = profiles.firstOrNull { it.id == active } ?: profiles.firstOrNull()
+    fun savedFor(profileId: String): List<SavedEpisode> = saved.filter { profileId in it.owners }
+}
+
+/** Listening position of one story for one child, with the time it was saved. */
+@Serializable
+data class Position(val ms: Long, val at: Long)
+
+// ---- Family copy, stored as JSON strings in one Firestore document per family ----
+
+@Serializable
+data class SyncedFeeds(val feeds: List<Feed>, val at: Long)
+
+@Serializable
+data class SyncedProfiles(val profiles: List<Profile>, val at: Long)
+
+@Serializable
+data class SyncedStory(val episode: Episode, val shortTitle: String)
+
+@Serializable
+data class SyncedChild(
+    val stories: List<SyncedStory> = emptyList(),
+    val storiesAt: Long = 0,
+    val positions: Map<String, Position> = emptyMap(),
 )
 
 object Text {
@@ -60,6 +99,13 @@ interface PositionStore {
     fun get(id: String): Long
     fun set(id: String, ms: Long)
     fun clear(id: String)
+}
+
+/** Positions of every child, for the family sync. */
+interface ProfilePositions {
+    fun all(profileId: String): Map<String, Position>
+    fun put(profileId: String, id: String, position: Position)
+    fun clear(profileId: String, id: String)
 }
 
 interface DownloadScheduler {

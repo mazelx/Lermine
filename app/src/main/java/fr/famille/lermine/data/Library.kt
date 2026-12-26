@@ -31,15 +31,30 @@ class Library(
     private val _progress = MutableStateFlow<Map<String, Float>>(emptyMap())
     val progress: StateFlow<Map<String, Float>> = _progress
 
+    /** Called after any change the family copy should receive (feeds, children, their stories). */
+    @Volatile var onSyncChange: (() -> Unit)? = null
+
     private fun load(): LibraryState {
         val loaded = runCatching {
             json.decodeFromString(LibraryState.serializer(), stateFile.readText())
-        }.getOrNull() ?: return LibraryState(feeds = DEFAULT_FEEDS)
+        }.getOrNull() ?: LibraryState(feeds = DEFAULT_FEEDS)
         // A download interrupted by the app being killed is queued again.
-        return loaded.copy(saved = loaded.saved.map {
+        return withProfiles(loaded.copy(saved = loaded.saved.map {
             if (it.status == DownloadStatus.DOWNLOADING) it.copy(status = DownloadStatus.QUEUED) else it
-        })
+        }))
     }
+
+    /** Before profiles existed every story belonged to the one child: give them a first profile. */
+    private fun withProfiles(s: LibraryState): LibraryState {
+        if (s.profiles.isNotEmpty()) {
+            return if (s.profiles.any { it.id == s.active }) s else s.copy(active = s.profiles.first().id)
+        }
+        val first = Profile(newId(), "Mon enfant", "🦊")
+        return s.copy(profiles = listOf(first), active = first.id, saved = s.saved.map { it.copy(owners = listOf(first.id)) })
+    }
+
+    private fun now() = System.currentTimeMillis()
+    val active: String get() = _state.value.active
 
     private fun update(transform: (LibraryState) -> LibraryState) {
         synchronized(lock) {
@@ -53,6 +68,9 @@ class Library(
             if (!tmp.renameTo(stateFile)) {
                 stateFile.delete()
                 tmp.renameTo(stateFile)
+            }
+            if (new.feedsAt != old.feedsAt || new.profilesAt != old.profilesAt || new.listsAt != old.listsAt) {
+                onSyncChange?.invoke()
             }
         }
     }
@@ -70,7 +88,7 @@ class Library(
         val result = fetchFeed(clean)
         saveCatalog(clean, result.episodes)
         val feed = Feed(clean, result.title)
-        update { s -> s.copy(feeds = s.feeds.filterNot { it.url == clean } + feed) }
+        update { s -> s.copy(feeds = s.feeds.filterNot { it.url == clean } + feed, feedsAt = now()) }
         feed
     }
 
@@ -90,8 +108,18 @@ class Library(
     }
 
     suspend fun removeFeed(url: String) = withContext(Dispatchers.IO) {
-        _state.value.saved.filter { it.episode.feedUrl == url }.forEach { unvalidate(it.id) }
-        update { s -> s.copy(feeds = s.feeds.filterNot { it.url == url }) }
+        val gone = _state.value.saved.filter { it.episode.feedUrl == url }
+        val t = now()
+        update { s ->
+            s.copy(
+                feeds = s.feeds.filterNot { it.url == url },
+                feedsAt = t,
+                saved = s.saved.map { if (it.episode.feedUrl == url) it.copy(owners = emptyList()) else it },
+                listsAt = s.listsAt + gone.flatMap { it.owners }.distinct().associateWith { t },
+            )
+        }
+        gone.forEach { positions.clear(it.id) }
+        purgeOrphans()
         catalogFile(url).delete()
     }
 
@@ -108,31 +136,144 @@ class Library(
 
     fun find(id: String): SavedEpisode? = _state.value.saved.firstOrNull { it.id == id }
 
+    /** Validates [episode] for the active child; downloads it if the phone doesn't have it yet. */
     fun validate(episode: Episode) {
+        val p = active
         update { s ->
-            if (s.saved.any { it.id == episode.id }) s
-            else s.copy(saved = s.saved + SavedEpisode(episode, Text.shortTitle(episode.title)))
+            val existing = s.saved.firstOrNull { it.id == episode.id }
+            val saved = when {
+                existing == null -> s.saved + SavedEpisode(episode, Text.shortTitle(episode.title), owners = listOf(p))
+                p in existing.owners -> return@update s
+                else -> s.saved.map { if (it.id == episode.id) it.copy(owners = it.owners + p) else it }
+            }
+            s.copy(saved = saved, listsAt = s.listsAt + (p to now()))
         }
-        scheduler.schedule(episode.id)
+        if (find(episode.id)?.status != DownloadStatus.READY) scheduler.schedule(episode.id)
     }
+
+    /** True when the active child has this story. */
+    fun isValidated(id: String): Boolean = find(id)?.owners?.contains(active) == true
 
     fun retry(id: String) {
         updateEpisode(id) { it.copy(status = DownloadStatus.QUEUED) }
         scheduler.schedule(id)
     }
 
+    /** Removes the story from the active child; files go once no child has it any more. */
     fun unvalidate(id: String) {
-        scheduler.cancel(id)
-        update { s -> s.copy(saved = s.saved.filterNot { it.id == id }) }
-        deleteFiles(id)
+        val p = active
+        update { s ->
+            s.copy(
+                saved = s.saved.map { if (it.id == id) it.copy(owners = it.owners - p) else it },
+                listsAt = s.listsAt + (p to now()),
+            )
+        }
         positions.clear(id)
-        _progress.value = _progress.value - id
+        purgeOrphans()
+    }
+
+    private fun purgeOrphans() {
+        val orphans = _state.value.saved.filter { it.owners.isEmpty() }.map { it.id }
+        if (orphans.isEmpty()) return
+        orphans.forEach { scheduler.cancel(it) }
+        update { s -> s.copy(saved = s.saved.filter { it.owners.isNotEmpty() }) }
+        orphans.forEach { deleteFiles(it) }
+        _progress.value = _progress.value - orphans.toSet()
     }
 
     fun rename(id: String, shortTitle: String) {
         val t = shortTitle.trim()
-        if (t.isNotEmpty()) updateEpisode(id) { it.copy(shortTitle = t) }
+        if (t.isEmpty()) return
+        val time = now()
+        update { s ->
+            val owners = s.saved.firstOrNull { it.id == id }?.owners.orEmpty()
+            s.copy(
+                saved = s.saved.map { if (it.id == id) it.copy(shortTitle = t) else it },
+                listsAt = s.listsAt + owners.associateWith { time },
+            )
+        }
     }
+
+    // ---- Children (profiles) ----
+
+    fun setActive(profileId: String) = update { s ->
+        if (s.profiles.any { it.id == profileId }) s.copy(active = profileId) else s
+    }
+
+    fun addProfile(name: String, emoji: String): Profile {
+        val p = Profile(newId(), name.trim().ifEmpty { "Enfant" }, emoji)
+        update { s -> s.copy(profiles = s.profiles + p, profilesAt = now()) }
+        return p
+    }
+
+    fun editProfile(id: String, name: String, emoji: String) = update { s ->
+        s.copy(
+            profiles = s.profiles.map { if (it.id == id) it.copy(name = name.trim().ifEmpty { it.name }, emoji = emoji) else it },
+            profilesAt = now(),
+        )
+    }
+
+    /** Removes a child and the stories only they had. The last child can't be removed. */
+    fun removeProfile(id: String) {
+        update { s ->
+            if (s.profiles.size <= 1 || s.profiles.none { it.id == id }) return@update s
+            val rest = s.profiles.filterNot { it.id == id }
+            s.copy(
+                profiles = rest,
+                active = if (s.active == id) rest.first().id else s.active,
+                profilesAt = now(),
+                saved = s.saved.map { it.copy(owners = it.owners - id) },
+                listsAt = s.listsAt - id,
+            )
+        }
+        purgeOrphans()
+    }
+
+    // ---- Family copy (see FamilySync) ----
+
+    /** Joining a family: its copy replaces this phone's lists (stories already here aren't downloaded again). */
+    fun forgetSyncTimes() = synchronized(lock) {
+        val s = _state.value
+        _state.value = s.copy(feedsAt = 0, profilesAt = 0, listsAt = s.listsAt.mapValues { 0L })
+    }
+
+    fun applyRemoteFeeds(remote: SyncedFeeds) = update { it.copy(feeds = remote.feeds, feedsAt = remote.at) }
+
+    fun applyRemoteProfiles(remote: SyncedProfiles) {
+        if (remote.profiles.isEmpty()) return
+        val ids = remote.profiles.map { it.id }.toSet()
+        update { s ->
+            s.copy(
+                profiles = remote.profiles,
+                profilesAt = remote.at,
+                active = if (s.active in ids) s.active else remote.profiles.first().id,
+                saved = s.saved.map { it.copy(owners = it.owners.filter { o -> o in ids }) },
+                listsAt = s.listsAt.filterKeys { it in ids },
+            )
+        }
+        purgeOrphans()
+    }
+
+    fun applyRemoteStories(profileId: String, remote: SyncedChild) {
+        val wanted = remote.stories.associateBy { it.episode.id }
+        var added: List<SavedEpisode> = emptyList()
+        update { s ->
+            val kept = s.saved.map { e ->
+                val w = wanted[e.id]
+                if (w != null) e.copy(owners = (e.owners + profileId).distinct(), shortTitle = w.shortTitle)
+                else e.copy(owners = e.owners - profileId)
+            }
+            val known = kept.map { it.id }.toSet()
+            added = remote.stories.filter { it.episode.id !in known }
+                .map { SavedEpisode(it.episode, it.shortTitle, owners = listOf(profileId)) }
+            s.copy(saved = kept + added, listsAt = s.listsAt + (profileId to remote.storiesAt))
+        }
+        added.forEach { scheduler.schedule(it.id) }
+        purgeOrphans()
+    }
+
+    fun syncedStories(profileId: String): List<SyncedStory> =
+        _state.value.savedFor(profileId).map { SyncedStory(it.episode, it.shortTitle) }
 
     fun readyEpisodes(): List<SavedEpisode> =
         _state.value.saved.filter { it.status == DownloadStatus.READY && audioFileFor(it.id).exists() }
@@ -169,6 +310,12 @@ class Library(
             Feed("https://radiofrance-podcast.net/podcast09/podcast_c361798b-d6e3-4282-ba0a-ebb051b9e424.xml", "Les Odyssées"),
             Feed("https://radiofrance-podcast.net/podcast09/podcast_a80ecbd5-df3d-4c9d-bee7-4e3d9efc1974.xml", "Bestioles"),
         )
+
+        fun newId(): String {
+            val chars = "abcdefghijkmnpqrstuvwxyz23456789"
+            val random = java.security.SecureRandom()
+            return (1..10).map { chars[random.nextInt(chars.length)] }.joinToString("")
+        }
 
         fun key(s: String): String =
             MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }.take(24)

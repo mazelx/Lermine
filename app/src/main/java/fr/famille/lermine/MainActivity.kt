@@ -26,6 +26,8 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import fr.famille.lermine.playback.PlayerConnection
 import fr.famille.lermine.ui.ChildScreen
 import fr.famille.lermine.ui.EpisodesScreen
@@ -93,8 +95,19 @@ private fun Root(
     var screen by rememberSaveable { mutableStateOf(if (app.pins.hasPin()) CHILD else PIN_SETUP) }
     var backgroundSince by remember { mutableLongStateOf(0L) }
     var parentTab by rememberSaveable { mutableStateOf(ParentTab.TONIGHT) }
+    // With several children, the child screen first asks who is listening.
+    var childChosen by rememberSaveable { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    // Family sync while the app is on screen: at once, then every 90 s.
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                app.family.syncNow()
+                delay(90_000)
+            }
+        }
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -102,6 +115,7 @@ private fun Root(
                 Lifecycle.Event.ON_START -> {
                     val away = backgroundSince > 0 && SystemClock.elapsedRealtime() - backgroundSince > PARENT_TIMEOUT_MS
                     if (away && screen != CHILD && screen != PIN_SETUP) screen = CHILD
+                    if (away) childChosen = false
                     backgroundSince = 0
                 }
                 else -> Unit
@@ -138,7 +152,13 @@ private fun Root(
                 feedUrl = if (current == ALL_FEEDS) null else current.removePrefix(FEED_PREFIX),
                 onBack = { screen = PARENT },
             )
-            else -> ChildScreen(app, connection, onParent = { screen = PIN_ENTRY }, onNightChange = onNightChange)
+            else -> ChildScreen(
+                app, connection,
+                chosen = childChosen,
+                onChosen = { childChosen = it },
+                onParent = { screen = PIN_ENTRY },
+                onNightChange = onNightChange,
+            )
         }
     }
 }

@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -72,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.famille.lermine.LermineApp
 import fr.famille.lermine.data.DownloadStatus
+import fr.famille.lermine.data.Profile
 import fr.famille.lermine.data.SavedEpisode
 import fr.famille.lermine.data.Text as TextUtil
 import fr.famille.lermine.playback.PlayerConnection
@@ -84,14 +88,26 @@ private class ChildEpisode(val saved: SavedEpisode, val feedTitle: String, val n
 fun ChildScreen(
     app: LermineApp,
     connection: PlayerConnection,
+    chosen: Boolean,
+    onChosen: (Boolean) -> Unit,
     onParent: () -> Unit,
     onNightChange: (Boolean) -> Unit,
 ) {
     val library = app.library
     val state by library.state.collectAsStateWithLifecycle()
+    if (state.profiles.size > 1 && !chosen) {
+        WhoIsListening(state.profiles, onParent) { profile ->
+            if (profile.id != state.active) connection.stop()
+            library.setActive(profile.id)
+            onChosen(true)
+        }
+        return
+    }
+    val activeId = state.activeProfile?.id
     val episodes = remember(state) {
         val titles = state.feeds.associate { it.url to it.title }
         state.saved
+            .filter { activeId in it.owners }
             .filter { it.status == DownloadStatus.READY && library.audioFileFor(it.id).exists() }
             .map {
                 val feed = titles[it.episode.feedUrl] ?: ""
@@ -117,15 +133,17 @@ fun ChildScreen(
     if (night && current != null) {
         ListeningScreen(current, player, connection, app, onParent, onClose = { listening = false })
     } else {
-        EpisodeList(episodes, currentId, app, onParent) { ep ->
+        val switch: (() -> Unit)? = if (state.profiles.size > 1) ({ onChosen(false) }) else null
+        EpisodeList(episodes, currentId, app, onParent, switch) { ep ->
             connection.play(ep.saved.id)
             listening = true
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Header(app: LermineApp, onParent: () -> Unit, night: Boolean = false) {
+private fun Header(app: LermineApp, onParent: () -> Unit, night: Boolean = false, onSwitchChild: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -133,6 +151,22 @@ private fun Header(app: LermineApp, onParent: () -> Unit, night: Boolean = false
         if (!night) {
             Text("Lermine", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(12.dp))
+        }
+        if (onSwitchChild != null) {
+            val profile = app.library.state.collectAsStateWithLifecycle().value.activeProfile
+            if (profile != null) {
+                Surface(
+                    onClick = onSwitchChild,
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Text(
+                        "${profile.emoji} ${profile.name}", Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        fontSize = 17.sp, maxLines = 1,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+            }
         }
         TimerBadge(app, night)
         Spacer(Modifier.weight(1f))
@@ -161,6 +195,49 @@ private fun TimerBadge(app: LermineApp, night: Boolean) {
     }
 }
 
+// ---- Who is listening (several children) ----
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WhoIsListening(profiles: List<Profile>, onParent: () -> Unit, onPick: (Profile) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Lermine", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onParent, modifier = Modifier.alpha(0.45f)) {
+                Icon(Icons.Filled.Lock, contentDescription = "Mode parent")
+            }
+        }
+        Text(
+            "Qui écoute ?", Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 16.dp),
+            fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+        )
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(150.dp),
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            items(profiles, key = { it.id }) { profile ->
+                Surface(
+                    onClick = { onPick(profile) },
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color.White,
+                    shadowElevation = 2.dp,
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(profile.emoji, fontSize = 64.sp)
+                        Text(profile.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ---- List mode ----
 
 @Composable
@@ -169,6 +246,7 @@ private fun EpisodeList(
     currentId: String?,
     app: LermineApp,
     onParent: () -> Unit,
+    onSwitchChild: (() -> Unit)?,
     onPlay: (ChildEpisode) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
@@ -182,7 +260,7 @@ private fun EpisodeList(
     }
 
     Column(Modifier.fillMaxSize()) {
-        Header(app, onParent)
+        Header(app, onParent, onSwitchChild = onSwitchChild)
         if (episodes.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(

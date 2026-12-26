@@ -111,6 +111,17 @@ class PlayerConnection(private val context: Context, private val positions: Posi
         refresh()
     }
 
+    /** Saves the position and stops; used before another child takes the phone. */
+    fun stop() {
+        val c = controller ?: return
+        c.currentMediaItem?.mediaId?.let { current ->
+            if (c.playbackState != Player.STATE_ENDED) positions.set(current, c.currentPosition)
+        }
+        c.stop()
+        c.clearMediaItems()
+        refresh()
+    }
+
     fun stopIfCurrent(id: String) {
         val c = controller ?: return
         if (c.currentMediaItem?.mediaId == id) {

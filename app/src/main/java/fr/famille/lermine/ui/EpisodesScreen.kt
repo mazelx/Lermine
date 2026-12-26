@@ -20,6 +20,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -81,7 +82,11 @@ fun EpisodesScreen(app: LermineApp, connection: PlayerConnection, feedUrl: Strin
         loading = false
     }
 
-    val savedById: Map<String, SavedEpisode> = remember(state.saved) { state.saved.associateBy { it.id } }
+    // Only the active child's stories count as validated here.
+    val activeId = state.activeProfile?.id
+    val savedById: Map<String, SavedEpisode> = remember(state.saved, activeId) {
+        state.saved.filter { activeId in it.owners }.associateBy { it.id }
+    }
     val filtered = remember(episodes, query) {
         val list = episodes ?: emptyList()
         if (query.isBlank()) list else list.filter { TextUtil.matches(it.normalized, query) }
@@ -90,7 +95,13 @@ fun EpisodesScreen(app: LermineApp, connection: PlayerConnection, feedUrl: Strin
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour") }
-            Text(title, Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val child = state.activeProfile
+                if (state.profiles.size > 1 && child != null) {
+                    Text("Pour ${child.emoji} ${child.name}", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                }
+            }
             IconButton(onClick = { reload++ }, enabled = !loading) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Actualiser")
             }
