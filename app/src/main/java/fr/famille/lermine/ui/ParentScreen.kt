@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -62,7 +63,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -314,7 +317,7 @@ private fun SettingsTab(app: LermineApp, onChangePin: () -> Unit) {
         item { ChildrenCard(app) }
         item { FamilyCard(app) }
         item { StorageCard(app, state.saved.size) }
-        item { ShareCard() }
+        item { ShareCard(app) }
         item {
             TextButton(onClick = onChangePin, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Changer le code parent") }
         }
@@ -481,7 +484,15 @@ private fun FamilyCard(app: LermineApp) {
                 else -> "Relié à la famille"
             }
             Text(line, color = if (status.error != null && !status.running) Color(0xFFB3261E) else Color.Unspecified)
-            Text("Code : ${family.code}", color = Color.Gray, fontSize = 14.sp)
+            val clipboard = LocalClipboardManager.current
+            var copied by remember { mutableStateOf(false) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Code : ${family.code}", Modifier.weight(1f), color = Color.Gray, fontSize = 14.sp)
+                TextButton(onClick = {
+                    clipboard.setText(AnnotatedString(family.code ?: ""))
+                    copied = true
+                }) { Text(if (copied) "Copié ✓" else "Copier le code") }
+            }
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(enabled = !status.running, onClick = { scope.launch { family.syncNow() } }) { Text("Synchroniser") }
@@ -780,25 +791,47 @@ private fun SuggestionsList(app: LermineApp, suggestions: List<SuggestedFeed>) {
 private const val INSTALL_LINK = "https://github.com/mazelx/Lermine/releases/latest/download/Lermine.apk"
 
 @Composable
-private fun ShareCard() {
+private fun ShareCard(app: LermineApp) {
     val context = LocalContext.current
+    val status by app.family.status.collectAsStateWithLifecycle()
+    val code = if (status.linked) app.family.code else null
+    var withCode by remember { mutableStateOf(false) }
     ParentCard {
         Text("Partager Lermine", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Text(
             "Envoie l'appli à un proche, par exemple un papy ou une mamie : il reçoit le lien et les étapes d'installation. Android seulement.",
             color = Color.Gray, fontSize = 14.sp,
         )
+        if (code != null) {
+            Row(
+                Modifier.fillMaxWidth().clickable { withCode = !withCode },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = withCode, onCheckedChange = { withCode = it })
+                Column(Modifier.weight(1f)) {
+                    Text("Ajouter le code famille")
+                    Text(
+                        "Pour un proche de la famille : il retrouve les histoires des enfants. Ce code ouvre aussi Points.",
+                        color = Color.Gray, fontSize = 13.sp,
+                    )
+                }
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Button(onClick = {
+            val text = if (withCode && code != null) SHARE_TEXT + "\n\n" + familyStep(code) else SHARE_TEXT
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_SUBJECT, "Lermine, des histoires pour les enfants")
-                putExtra(Intent.EXTRA_TEXT, SHARE_TEXT)
+                putExtra(Intent.EXTRA_TEXT, text)
             }
             context.startActivity(Intent.createChooser(send, "Envoyer Lermine"))
         }) { Text("Envoyer le lien") }
     }
 }
+
+private fun familyStep(code: String) =
+    "Pour retrouver les histoires des enfants : mode parent, Réglages, carte « Famille », puis tape ce code famille : $code"
 
 private val SHARE_TEXT = """
     Je te partage Lermine, une appli d'histoires et de podcasts pour enfants : sans publicité, sans compte, et les histoires se lisent même sans Internet.
