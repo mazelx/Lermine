@@ -168,8 +168,8 @@ def main(apk):
         time.sleep(10)
         tap_text("Réessayer", timeout=10)
     wait_for(text="· à jour", timeout=30)
-    wait_for(text="Envoyer le lien")
     shot("reglages")
+    scroll_to("Envoyer le lien")
     tap_text("Ce soir")
     wait_for(text="Minuterie")
 
