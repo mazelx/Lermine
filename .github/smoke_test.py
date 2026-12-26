@@ -154,7 +154,20 @@ def main(apk):
 
     print("3b. Onglet Réglages : vérification des mises à jour (GitHub public)")
     tap_text("Réglages")
-    wait_for(text="· à jour", timeout=60)
+    # The emulator's network can lag behind boot: use the app's own retry button.
+    for attempt in range(4):
+        end = time.time() + 30
+        while time.time() < end:
+            ns = nodes()
+            if find(text="· à jour", ns=ns) or find(text="Vérification impossible", ns=ns):
+                break
+            time.sleep(1.5)
+        if find(text="· à jour"):
+            break
+        print("    pas encore de réseau, nouvel essai")
+        time.sleep(10)
+        tap_text("Réessayer", timeout=10)
+    wait_for(text="· à jour", timeout=30)
     wait_for(text="Envoyer le lien")
     shot("reglages")
     tap_text("Ce soir")
