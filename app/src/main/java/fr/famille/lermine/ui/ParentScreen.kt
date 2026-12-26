@@ -150,7 +150,7 @@ fun ParentScreen(
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (tab) {
-                ParentTab.TONIGHT -> TonightTab(app, connection, onOpenFeed)
+                ParentTab.TONIGHT -> TonightTab(app, connection, onOpenFeed) { onTabChange(ParentTab.SETTINGS) }
                 ParentTab.PODCASTS -> PodcastsTab(app, connection, onOpenFeed)
                 ParentTab.SETTINGS -> SettingsTab(app, onChangePin)
             }
@@ -160,8 +160,15 @@ fun ParentScreen(
 
 private val TabContentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TonightTab(app: LermineApp, connection: PlayerConnection, onOpenFeed: (String?) -> Unit) {
+private fun TonightTab(
+    app: LermineApp,
+    connection: PlayerConnection,
+    onOpenFeed: (String?) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val update by app.updater.state.collectAsStateWithLifecycle()
     val library = app.library
     val state by library.state.collectAsStateWithLifecycle()
     val progress by library.progress.collectAsStateWithLifecycle()
@@ -172,6 +179,24 @@ private fun TonightTab(app: LermineApp, connection: PlayerConnection, onOpenFeed
         contentPadding = TabContentPadding,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val available = (update as? UpdateState.Available)?.update ?: (update as? UpdateState.NeedsPermission)?.update
+        if (available != null) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    onClick = onOpenSettings,
+                ) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Nouvelle version ${available.version} disponible",
+                            Modifier.weight(1f), fontWeight = FontWeight.SemiBold,
+                        )
+                        TextButton(onClick = onOpenSettings) { Text("Mettre à jour") }
+                    }
+                }
+            }
+        }
         item { TimerCard(app) }
         if (state.profiles.size > 1) {
             item {

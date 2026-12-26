@@ -99,6 +99,10 @@ private fun Root(
     var childChosen by rememberSaveable { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    // Update check when the app comes to the screen (at most once an hour, see AppUpdater).
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { app.updater.checkIfStale() }
+    }
     // Family sync while the app is on screen: at once, then every 90 s.
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
