@@ -3,7 +3,6 @@ package fr.famille.lermine.data
 import android.content.Context
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Base64
 
 /**
  * Listening positions per child. [PositionStore] calls use the active child; values are stored
@@ -77,13 +76,30 @@ class PrefsPositionStore(context: Context, private val activeProfile: () -> Stri
 }
 
 object PinHasher {
-    fun newSalt(): String = Base64.getEncoder().encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) })
+    fun newSalt(): String = base64(ByteArray(16).also { SecureRandom().nextBytes(it) })
 
     fun hash(pin: String, salt: String): String {
         var bytes = (salt + pin).toByteArray()
         val digest = MessageDigest.getInstance("SHA-256")
         repeat(10_000) { bytes = digest.digest(bytes) }
-        return Base64.getEncoder().encodeToString(bytes)
+        return base64(bytes)
+    }
+
+    /** Standard padded Base64, same output as java.util.Base64 (which needs Android 8). */
+    fun base64(data: ByteArray): String {
+        val abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        val out = StringBuilder((data.size + 2) / 3 * 4)
+        var i = 0
+        while (i < data.size) {
+            val b0 = data[i].toInt() and 0xFF
+            val b1 = if (i + 1 < data.size) data[i + 1].toInt() and 0xFF else 0
+            val b2 = if (i + 2 < data.size) data[i + 2].toInt() and 0xFF else 0
+            out.append(abc[b0 shr 2]).append(abc[((b0 and 3) shl 4) or (b1 shr 4)])
+            out.append(if (i + 1 < data.size) abc[((b1 and 15) shl 2) or (b2 shr 6)] else '=')
+            out.append(if (i + 2 < data.size) abc[b2 and 63] else '=')
+            i += 3
+        }
+        return out.toString()
     }
 }
 

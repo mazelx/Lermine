@@ -75,6 +75,10 @@ class SleepTimerTest {
 
     @Test
     fun pinHashDependsOnSaltAndCode() {
+        for (n in 0..40) {
+            val bytes = ByteArray(n) { (it * 37 + n).toByte() }
+            assertEquals(java.util.Base64.getEncoder().encodeToString(bytes), PinHasher.base64(bytes))
+        }
         val salt = PinHasher.newSalt()
         assertEquals(PinHasher.hash("1234", salt), PinHasher.hash("1234", salt))
         assertNotEquals(PinHasher.hash("1234", salt), PinHasher.hash("1235", salt))

@@ -418,6 +418,8 @@ def update_test(old_apk, expected):
     print("   ", found["text"])
     shot("maj-proposee")
     adb("shell", "appops", "set", PKG, "REQUEST_INSTALL_PACKAGES", "allow", check=False)
+    # Android 7: the global "Unknown sources" switch instead of the per-app permission.
+    adb("shell", "settings", "put", "secure", "install_non_market_apps", "1", check=False)
     tap_text("Mettre à jour")
 
     print("3. Confirmation Android")

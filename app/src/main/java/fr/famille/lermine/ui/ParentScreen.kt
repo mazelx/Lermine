@@ -742,7 +742,10 @@ private fun UpdateCard(app: LermineApp) {
             }
             is UpdateState.Installing -> Text("Installation… Si Android le demande, touche « Mettre à jour ».")
             is UpdateState.NeedsPermission -> {
-                Text("Une seule fois : autorise Lermine à installer ses mises à jour, puis reviens ici.")
+                Text(
+                    if (android.os.Build.VERSION.SDK_INT >= 26) "Une seule fois : autorise Lermine à installer ses mises à jour, puis reviens ici."
+                    else "Une seule fois : dans Sécurité, active « Sources inconnues », puis reviens ici."
+                )
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { context.startActivity(updater.permissionSettingsIntent()) }) { Text("Autoriser") }

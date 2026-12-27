@@ -59,7 +59,7 @@ class AppUpdater(private val context: Context) {
     }
 
     suspend fun downloadAndInstall(update: AvailableUpdate) {
-        if (!context.packageManager.canRequestPackageInstalls()) {
+        if (!canInstall()) {
             _state.value = UpdateState.NeedsPermission(update)
             return
         }
@@ -109,9 +109,18 @@ class AppUpdater(private val context: Context) {
         }
     }
 
+    /** Android 8+: per-app permission. Android 7: the global "Unknown sources" switch. */
+    @Suppress("DEPRECATION")
+    fun canInstall(): Boolean =
+        if (Build.VERSION.SDK_INT >= 26) context.packageManager.canRequestPackageInstalls()
+        else Settings.Secure.getInt(context.contentResolver, Settings.Secure.INSTALL_NON_MARKET_APPS, 0) == 1
+
     fun permissionSettingsIntent(): Intent =
-        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        (if (Build.VERSION.SDK_INT >= 26) {
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+        } else {
+            Intent(Settings.ACTION_SECURITY_SETTINGS)
+        }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun onInstallFinished(success: Boolean, message: String?) {
         val update = when (val s = _state.value) {

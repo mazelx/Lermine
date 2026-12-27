@@ -85,9 +85,15 @@ jobs:
           retention-days: 7
 
   smoke:
-    name: Essai sur un Android 8 émulé
+    name: Essai sur un Android ${{ matrix.android }} émulé
     needs: build
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 24, android: "7" }
+          - { api: 26, android: "8" }
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -106,7 +112,7 @@ jobs:
       - name: Parcours complet dans l'émulateur
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 26
+          api-level: ${{ matrix.api }}
           target: default
           arch: x86_64
           disable-animations: true
@@ -116,7 +122,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: smoke-logs
+          name: smoke-logs-${{ matrix.api }}
           path: smoke/
           if-no-files-found: ignore
 
@@ -145,9 +151,15 @@ jobs:
             --latest
 
   update-test:
-    name: Essai de la mise à jour automatique
+    name: Essai de la mise à jour automatique (Android ${{ matrix.android }})
     needs: release
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 24, android: "7" }
+          - { api: 26, android: "8" }
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -166,7 +178,7 @@ jobs:
       - name: Ancienne version vers la release publiée
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 26
+          api-level: ${{ matrix.api }}
           target: default
           arch: x86_64
           disable-animations: true
@@ -176,6 +188,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: update-logs
+          name: update-logs-${{ matrix.api }}
           path: smoke/
           if-no-files-found: ignore
