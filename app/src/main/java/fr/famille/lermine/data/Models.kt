@@ -102,6 +102,11 @@ interface PositionStore {
     /** Listened to the end at least once (kept when the story is played again). */
     fun isDone(id: String): Boolean = false
     fun markDone(id: String) = set(id, 0)
+
+    // Same, for the child who started the story (the active child may have changed since).
+    fun getFor(profileId: String, id: String): Long = get(id)
+    fun setFor(profileId: String, id: String, ms: Long) = set(id, ms)
+    fun markDoneFor(profileId: String, id: String) = markDone(id)
 }
 
 /** Positions of every child, for the family sync. */

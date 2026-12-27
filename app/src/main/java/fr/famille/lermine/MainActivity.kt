@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as LermineApp
-        connection = PlayerConnection(this, app.positions)
+        connection = PlayerConnection(this, app.positions) { app.family.freshen() }
         setContent {
             LermineTheme {
                 var night by remember { mutableStateOf(false) }
@@ -103,19 +103,22 @@ private fun Root(
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { app.updater.checkIfStale() }
     }
-    // Family sync while the app is on screen: at once, then every 90 s.
+    // Family sync while the app is on screen: at once, then every 30 s.
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 app.family.syncNow()
-                delay(90_000)
+                delay(30_000)
             }
         }
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> backgroundSince = SystemClock.elapsedRealtime()
+                Lifecycle.Event.ON_STOP -> {
+                    backgroundSince = SystemClock.elapsedRealtime()
+                    app.family.requestSync(delayMs = 0)
+                }
                 Lifecycle.Event.ON_START -> {
                     val away = backgroundSince > 0 && SystemClock.elapsedRealtime() - backgroundSince > PARENT_TIMEOUT_MS
                     if (away && screen != CHILD && screen != PIN_SETUP) screen = CHILD

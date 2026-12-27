@@ -12,8 +12,12 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import fr.famille.lermine.data.PositionStore
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 data class PlayerUi(
     val mediaId: String? = null,
@@ -23,7 +27,14 @@ data class PlayerUi(
 )
 
 /** The activity's link to [PlaybackService]; connected between onStart and onStop. */
-class PlayerConnection(private val context: Context, private val positions: PositionStore) {
+class PlayerConnection(
+    private val context: Context,
+    private val positions: PositionStore,
+    /** Gets the family's latest positions before a story starts (short, bounded wait). */
+    private val freshen: suspend () -> Unit = {},
+) {
+    private val scope = MainScope()
+    private var starting: Job? = null
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -57,6 +68,7 @@ class PlayerConnection(private val context: Context, private val positions: Posi
     }
 
     fun disconnect() {
+        starting?.cancel()
         handler.removeCallbacks(poller)
         controller?.removeListener(listener)
         future?.let { MediaController.releaseFuture(it) }
@@ -75,14 +87,19 @@ class PlayerConnection(private val context: Context, private val positions: Posi
     }
 
     fun play(id: String) {
+        starting?.cancel()
+        starting = scope.launch {
+            freshen()
+            start(id)
+        }
+    }
+
+    /** The service saves the story being left; here we only pick where to start. */
+    private fun start(id: String) {
         val c = controller ?: return
         if (c.currentMediaItem?.mediaId == id && c.playbackState != Player.STATE_IDLE) {
-            if (c.playbackState == Player.STATE_ENDED) c.seekTo(0)
-            c.play()
+            resume(c, id)
             return
-        }
-        c.currentMediaItem?.mediaId?.let { current ->
-            if (c.playbackState != Player.STATE_ENDED) positions.set(current, c.currentPosition)
         }
         c.setMediaItem(MediaItem.Builder().setMediaId(id).build(), positions.get(id))
         c.prepare()
@@ -90,16 +107,30 @@ class PlayerConnection(private val context: Context, private val positions: Posi
         refresh()
     }
 
+    /** Another phone may have moved the story forward since it was paused here. */
+    private fun resume(c: MediaController, id: String) {
+        if (!c.playWhenReady || c.playbackState == Player.STATE_ENDED) {
+            val saved = positions.get(id)
+            if (c.playbackState == Player.STATE_ENDED || abs(saved - c.currentPosition) > 3_000) c.seekTo(saved)
+        }
+        if (c.playbackState == Player.STATE_IDLE) c.prepare()
+        c.play()
+        refresh()
+    }
+
     fun togglePlay() {
         val c = controller ?: return
+        starting?.cancel()
         if (c.playWhenReady && c.playbackState != Player.STATE_ENDED) {
             c.pause()
-        } else {
-            if (c.playbackState == Player.STATE_ENDED) c.seekTo(0)
-            if (c.playbackState == Player.STATE_IDLE) c.prepare()
-            c.play()
+            refresh()
+            return
         }
-        refresh()
+        starting = scope.launch {
+            freshen()
+            val now = controller ?: return@launch
+            now.currentMediaItem?.mediaId?.let { resume(now, it) }
+        }
     }
 
     fun seekBy(deltaMs: Long) {
@@ -111,12 +142,10 @@ class PlayerConnection(private val context: Context, private val positions: Posi
         refresh()
     }
 
-    /** Saves the position and stops; used before another child takes the phone. */
+    /** Stops (the service saves the position); used before another child takes the phone. */
     fun stop() {
+        starting?.cancel()
         val c = controller ?: return
-        c.currentMediaItem?.mediaId?.let { current ->
-            if (c.playbackState != Player.STATE_ENDED) positions.set(current, c.currentPosition)
-        }
         c.stop()
         c.clearMediaItems()
         refresh()

@@ -176,4 +176,34 @@ class FamilySyncTest {
         a.library.unvalidate("x")
         assertEquals(null, a.library.find("x"))
     }
+
+    /** A pause saved while a sync is running must get its own sync, not be dropped. */
+    @Test
+    fun positionSavedDuringASyncIsSentToo() = runBlocking {
+        val reading = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val memory = MemoryDoc()
+        val slow = object : FamilyDoc by memory {
+            @Volatile var hold = false
+            override fun write(code: String, set: Map<String, String>, delete: Set<String>) {
+                if (hold) { hold = false; reading.countDown(); release.await() }
+                memory.write(code, set, delete)
+            }
+        }
+        val a = phone(slow)
+        val child = a.library.active
+        a.library.validate(episode("titanic"))
+        assertTrue(a.sync.join(code).isSuccess)
+
+        slow.hold = true
+        a.sync.requestSync(delayMs = 0)
+        assertTrue(reading.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        a.positions.set("titanic", 42_000)
+        a.sync.requestSync(delayMs = 0)
+        release.countDown()
+
+        val end = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < end && "42000" !in memory.fields["child_$child"].orEmpty()) Thread.sleep(20)
+        assertTrue("42000" in memory.fields["child_$child"].orEmpty())
+    }
 }

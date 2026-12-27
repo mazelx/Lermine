@@ -37,6 +37,12 @@ class PlaybackService : MediaLibraryService() {
     private val handler = Handler(Looper.getMainLooper())
     private var lastTick = 0L
     private var lastSave = 0L
+    /** The child who started the loaded story. */
+    private var owner = ""
+    /** Really listened (or moved) since the last save. A story merely left on pause must never
+     *  be saved again: its fresh date would erase the progress made on another phone. */
+    private var dirty = false
+    private var seenRevision = -1L
     private lateinit var app: LermineApp
 
     override fun onCreate() {
@@ -56,11 +62,33 @@ class PlaybackService : MediaLibraryService() {
             .setSeekForwardIncrementMs(15_000)
             .build()
         player.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) = savePosition(player)
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) {
+                    dirty = true
+                } else if (savePosition(player)) {
+                    // Paused: tell the other phones now, Android may freeze the app soon after.
+                    app.family.requestSync(delayMs = 300)
+                }
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                if (reason != Player.DISCONTINUITY_REASON_SEEK) return
+                val id = player.currentMediaItem?.mediaId ?: return
+                // Moving to the stored position (see alignWithFamily) is not listening.
+                if (newPosition.positionMs == app.positions.getFor(owner, id)) return
+                dirty = true
+                savePosition(player)
+            }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
-                    player.currentMediaItem?.mediaId?.let { app.positions.markDone(it) }
+                    player.currentMediaItem?.mediaId?.let { app.positions.markDoneFor(owner, it) }
+                    dirty = false
+                    app.family.requestSync(delayMs = 300)
                     app.sleepTimer.onEpisodeEnded()
                     player.volume = 1f
                 }
@@ -96,7 +124,10 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            // The story being left is saved for its own child, before the new one takes over.
+            savePosition(mediaSession.player)
             val resolved = mediaItems.mapNotNull { resolve(it) }
+            owner = app.library.active
             val index = if (startIndex == C.INDEX_UNSET) 0 else startIndex.coerceIn(0, (resolved.size - 1).coerceAtLeast(0))
             val position = if (startPositionMs == C.TIME_UNSET) {
                 resolved.getOrNull(index)?.let { app.positions.get(it.mediaId) } ?: 0L
@@ -227,6 +258,7 @@ class PlaybackService : MediaLibraryService() {
             } else if (player.volume != action.volume) {
                 player.volume = action.volume
             }
+            alignWithFamily(player)
             if (player.isPlaying && now - lastSave > 5_000) {
                 savePosition(player)
                 lastSave = now
@@ -235,10 +267,23 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    private fun savePosition(player: Player) {
+    private fun savePosition(player: Player): Boolean {
+        val id = player.currentMediaItem?.mediaId ?: return false
+        if (!dirty || player.playbackState == Player.STATE_ENDED) return false
+        app.positions.setFor(owner, id, player.currentPosition)
+        dirty = player.isPlaying
+        return true
+    }
+
+    /** A paused story follows the position received from another phone. */
+    private fun alignWithFamily(player: Player) {
+        val revision = app.positionsRevision.value
+        if (revision == seenRevision) return
+        seenRevision = revision
+        if (player.playWhenReady || dirty || player.playbackState != Player.STATE_READY) return
         val id = player.currentMediaItem?.mediaId ?: return
-        if (player.playbackState == Player.STATE_ENDED) return
-        app.positions.set(id, player.currentPosition)
+        val stored = app.positions.getFor(owner, id)
+        if (kotlin.math.abs(stored - player.currentPosition) > 3_000) player.seekTo(stored)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session

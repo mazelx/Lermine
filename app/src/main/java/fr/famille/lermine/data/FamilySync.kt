@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -167,6 +168,7 @@ class FamilySync(
     }
 
     /** Asks for a sync soon; several requests in a row make one sync. */
+    @Synchronized
     fun requestSync(delayMs: Long = 2_000) {
         if (codeStore.code == null) return
         val due = System.currentTimeMillis() + delayMs
@@ -175,8 +177,18 @@ class FamilySync(
         pendingDue = due
         pending = scope.launch {
             delay(delayMs)
+            // From here on a new request starts its own sync: this one may already have read the positions.
+            synchronized(this@FamilySync) { pendingDue = Long.MAX_VALUE; pending = null }
             syncNow()
         }
+    }
+
+    /** Before a story starts: fetch the other phones' positions, without making the child wait long. */
+    suspend fun freshen(maxAgeMs: Long = 10_000, waitMs: Long = 1_500) {
+        if (codeStore.code == null) return
+        if (System.currentTimeMillis() - _status.value.lastOkAt in 0..maxAgeMs) return
+        val job = scope.launch { syncNow() }
+        withTimeoutOrNull(waitMs) { job.join() }
     }
 
     suspend fun syncNow() = withContext(Dispatchers.IO) {
@@ -185,7 +197,7 @@ class FamilySync(
             _status.value = _status.value.copy(running = true)
             _status.value = try {
                 syncOnce(code)
-                SyncStatus(linked = true, lastOkAt = System.currentTimeMillis())
+                SyncStatus(linked = codeStore.code != null, lastOkAt = System.currentTimeMillis())
             } catch (e: kotlinx.coroutines.CancellationException) {
                 _status.value = _status.value.copy(running = false)
                 throw e

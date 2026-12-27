@@ -33,18 +33,24 @@ class PrefsPositionStore(context: Context, private val activeProfile: () -> Stri
         revision.value++
     }
 
-    override fun get(id: String): Long = read(key(activeProfile(), id))?.ms ?: legacy.getLong(id, 0L)
+    override fun get(id: String): Long = getFor(activeProfile(), id)
 
-    override fun set(id: String, ms: Long) {
-        val k = key(activeProfile(), id)
+    override fun getFor(profileId: String, id: String): Long = read(key(profileId, id))?.ms ?: legacy.getLong(id, 0L)
+
+    override fun set(id: String, ms: Long) = setFor(activeProfile(), id, ms)
+
+    override fun setFor(profileId: String, id: String, ms: Long) {
+        val k = key(profileId, id)
         write(k, Position(ms, System.currentTimeMillis(), read(k)?.done == true))
         onChange?.invoke()
     }
 
     override fun isDone(id: String): Boolean = read(key(activeProfile(), id))?.done == true
 
-    override fun markDone(id: String) {
-        write(key(activeProfile(), id), Position(0, System.currentTimeMillis(), done = true))
+    override fun markDone(id: String) = markDoneFor(activeProfile(), id)
+
+    override fun markDoneFor(profileId: String, id: String) {
+        write(key(profileId, id), Position(0, System.currentTimeMillis(), done = true))
         onChange?.invoke()
     }
 
