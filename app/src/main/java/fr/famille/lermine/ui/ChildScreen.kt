@@ -116,8 +116,7 @@ fun ChildScreen(
     val waiting = state.saved.count { activeId in it.owners && it.status != DownloadStatus.READY }
     val episodes = remember(state) {
         val titles = state.feeds.associate { it.url to it.title }
-        state.saved
-            .filter { activeId in it.owners }
+        state.newestFirst(activeId.orEmpty())
             .filter { it.status == DownloadStatus.READY && library.audioFileFor(it.id).exists() }
             .map {
                 val feed = titles[it.episode.feedUrl] ?: ""

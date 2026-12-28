@@ -139,14 +139,15 @@ class Library(
     /** Validates [episode] for the active child; downloads it if the phone doesn't have it yet. */
     fun validate(episode: Episode) {
         val p = active
+        val time = now()
         update { s ->
             val existing = s.saved.firstOrNull { it.id == episode.id }
             val saved = when {
-                existing == null -> s.saved + SavedEpisode(episode, Text.shortTitle(episode.title), owners = listOf(p))
+                existing == null -> s.saved + SavedEpisode(episode, Text.shortTitle(episode.title), owners = listOf(p), addedAt = mapOf(p to time))
                 p in existing.owners -> return@update s
-                else -> s.saved.map { if (it.id == episode.id) it.copy(owners = it.owners + p) else it }
+                else -> s.saved.map { if (it.id == episode.id) it.copy(owners = it.owners + p, addedAt = it.addedAt + (p to time)) else it }
             }
-            s.copy(saved = saved, listsAt = s.listsAt + (p to now()))
+            s.copy(saved = saved, listsAt = s.listsAt + (p to time))
         }
         if (find(episode.id)?.status != DownloadStatus.READY) scheduler.schedule(episode.id)
     }
@@ -164,7 +165,7 @@ class Library(
         val p = active
         update { s ->
             s.copy(
-                saved = s.saved.map { if (it.id == id) it.copy(owners = it.owners - p) else it },
+                saved = s.saved.map { if (it.id == id) it.copy(owners = it.owners - p, addedAt = it.addedAt - p) else it },
                 listsAt = s.listsAt + (p to now()),
             )
         }
@@ -232,9 +233,10 @@ class Library(
     // ---- Family copy (see FamilySync) ----
 
     /** Joining a family: its copy replaces this phone's lists (stories already here aren't downloaded again). */
+    // -1, older than 0: lists never edited on the first phone carry 0 and must win too.
     fun forgetSyncTimes() = synchronized(lock) {
         val s = _state.value
-        _state.value = s.copy(feedsAt = 0, profilesAt = 0, listsAt = s.listsAt.mapValues { 0L })
+        _state.value = s.copy(feedsAt = -1, profilesAt = -1, listsAt = s.profiles.associate { it.id to -1L })
     }
 
     fun applyRemoteFeeds(remote: SyncedFeeds) = update { it.copy(feeds = remote.feeds, feedsAt = remote.at) }
@@ -248,7 +250,9 @@ class Library(
                 profilesAt = remote.at,
                 active = if (s.active in ids) s.active else remote.profiles.first().id,
                 saved = s.saved.map { it.copy(owners = it.owners.filter { o -> o in ids }) },
-                listsAt = s.listsAt.filterKeys { it in ids },
+                // A child new to this phone: take the family's stories whatever their date.
+                listsAt = s.listsAt.filterKeys { it in ids } +
+                    (ids - s.profiles.map { it.id }.toSet()).associateWith { -1L },
             )
         }
         purgeOrphans()
@@ -260,12 +264,21 @@ class Library(
         update { s ->
             val kept = s.saved.map { e ->
                 val w = wanted[e.id]
-                if (w != null) e.copy(owners = (e.owners + profileId).distinct(), shortTitle = w.shortTitle)
-                else e.copy(owners = e.owners - profileId)
+                if (w != null) e.copy(
+                    owners = (e.owners + profileId).distinct(),
+                    shortTitle = w.shortTitle,
+                    addedAt = if (w.addedAt > 0) e.addedAt + (profileId to w.addedAt) else e.addedAt,
+                )
+                else e.copy(owners = e.owners - profileId, addedAt = e.addedAt - profileId)
             }
             val known = kept.map { it.id }.toSet()
             added = remote.stories.filter { it.episode.id !in known }
-                .map { SavedEpisode(it.episode, it.shortTitle, owners = listOf(profileId)) }
+                .map {
+                    SavedEpisode(
+                        it.episode, it.shortTitle, owners = listOf(profileId),
+                        addedAt = if (it.addedAt > 0) mapOf(profileId to it.addedAt) else emptyMap(),
+                    )
+                }
             s.copy(saved = kept + added, listsAt = s.listsAt + (profileId to remote.storiesAt))
         }
         added.forEach { scheduler.schedule(it.id) }
@@ -273,7 +286,7 @@ class Library(
     }
 
     fun syncedStories(profileId: String): List<SyncedStory> =
-        _state.value.savedFor(profileId).map { SyncedStory(it.episode, it.shortTitle) }
+        _state.value.savedFor(profileId).map { SyncedStory(it.episode, it.shortTitle, it.addedAt[profileId] ?: 0L) }
 
     fun readyEpisodes(): List<SavedEpisode> =
         _state.value.saved.filter { it.status == DownloadStatus.READY && audioFileFor(it.id).exists() }

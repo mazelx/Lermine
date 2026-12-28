@@ -30,6 +30,8 @@ data class SavedEpisode(
     val hasImage: Boolean = false,
     /** Ids of the children (profiles) this story was validated for. */
     val owners: List<String> = emptyList(),
+    /** When it was added, per child; missing for stories added before this was recorded. */
+    val addedAt: Map<String, Long> = emptyMap(),
 ) {
     val id: String get() = episode.id
 }
@@ -53,6 +55,10 @@ data class LibraryState(
 ) {
     val activeProfile: Profile? get() = profiles.firstOrNull { it.id == active } ?: profiles.firstOrNull()
     fun savedFor(profileId: String): List<SavedEpisode> = saved.filter { profileId in it.owners }
+
+    /** Child mode's order: last added on top. Undated (older) stories follow, last in the list first. */
+    fun newestFirst(profileId: String): List<SavedEpisode> =
+        savedFor(profileId).reversed().sortedByDescending { it.addedAt[profileId] ?: 0L }
 }
 
 /** Listening position of one story for one child, with the time it was saved. */
@@ -68,7 +74,7 @@ data class SyncedFeeds(val feeds: List<Feed>, val at: Long)
 data class SyncedProfiles(val profiles: List<Profile>, val at: Long)
 
 @Serializable
-data class SyncedStory(val episode: Episode, val shortTitle: String)
+data class SyncedStory(val episode: Episode, val shortTitle: String, val addedAt: Long = 0)
 
 @Serializable
 data class SyncedChild(

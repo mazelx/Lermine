@@ -184,7 +184,7 @@ class PlaybackService : MediaLibraryService() {
     /** What child mode shows for this child: validated for them and downloaded. */
     private fun storiesOf(profileId: String): List<MediaItem> {
         val state = app.library.state.value
-        return state.savedFor(profileId)
+        return state.newestFirst(profileId)
             .filter { it.status == DownloadStatus.READY && app.library.audioFileFor(it.id).exists() }
             .map { saved ->
                 val feedTitle = state.feeds.firstOrNull { it.url == saved.episode.feedUrl }?.title

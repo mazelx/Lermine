@@ -265,6 +265,9 @@ def main(apk):
     wait_for(text="Lermine", exact=True)
     wait_for(text="Bestioles · ")
     wait_for(text="Les Odyssées · ")
+    ns = nodes()
+    assert find(text="Les Odyssées · ", ns=ns)["box"][1] < find(text="Bestioles · ", ns=ns)["box"][1], \
+        "La dernière histoire ajoutée n'est pas en haut"
     shot("liste")
 
     print("7b. Recherche")

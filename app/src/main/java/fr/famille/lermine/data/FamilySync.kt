@@ -223,7 +223,7 @@ class FamilySync(
         if (remoteProfiles != null && remoteProfiles.at > local.profilesAt) {
             library.applyRemoteProfiles(remoteProfiles)
         } else if (remoteProfiles == null || local.profilesAt > remoteProfiles.at) {
-            set[PROFILES] = json.encodeToString(SyncedProfiles.serializer(), SyncedProfiles(local.profiles, local.profilesAt))
+            set[PROFILES] = json.encodeToString(SyncedProfiles.serializer(), SyncedProfiles(local.profiles, local.profilesAt.coerceAtLeast(0)))
         }
 
         val remoteFeeds = remote[FEEDS]?.let { runCatching { json.decodeFromString(SyncedFeeds.serializer(), it) }.getOrNull() }
@@ -231,7 +231,7 @@ class FamilySync(
         if (remoteFeeds != null && remoteFeeds.at > local.feedsAt) {
             library.applyRemoteFeeds(remoteFeeds)
         } else if (remoteFeeds == null || local.feedsAt > remoteFeeds.at) {
-            set[FEEDS] = json.encodeToString(SyncedFeeds.serializer(), SyncedFeeds(local.feeds, local.feedsAt))
+            set[FEEDS] = json.encodeToString(SyncedFeeds.serializer(), SyncedFeeds(local.feeds, local.feedsAt.coerceAtLeast(0)))
         }
 
         local = library.state.value
@@ -259,7 +259,7 @@ class FamilySync(
                 val merged = (remotePositions + newer).filterKeys { it in ids }
                 set[field] = json.encodeToString(
                     SyncedChild.serializer(),
-                    SyncedChild(stories, library.state.value.listsAt[profile.id] ?: 0L, merged),
+                    SyncedChild(stories, (library.state.value.listsAt[profile.id] ?: 0L).coerceAtLeast(0), merged),
                 )
             }
         }

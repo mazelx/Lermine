@@ -206,4 +206,21 @@ class FamilySyncTest {
         while (System.currentTimeMillis() < end && "42000" !in memory.fields["child_$child"].orEmpty()) Thread.sleep(20)
         assertTrue("42000" in memory.fields["child_$child"].orEmpty())
     }
+
+    @Test
+    fun lastAddedStoryComesFirstOnEveryPhone() = runBlocking {
+        val doc = MemoryDoc()
+        val a = phone(doc)
+        val child = a.library.active
+        for (id in listOf("un", "deux", "trois")) { a.library.validate(episode(id)); Thread.sleep(3) }
+        // Removed then added again: it is the newest.
+        a.library.unvalidate("un")
+        a.library.validate(episode("un"))
+        assertTrue(a.sync.join(code).isSuccess)
+        val b = phone(doc)
+        assertTrue(b.sync.join(code).isSuccess)
+        val expected = listOf("un", "trois", "deux")
+        assertEquals(expected, a.library.state.value.newestFirst(child).map { it.id })
+        assertEquals(expected, b.library.state.value.newestFirst(child).map { it.id })
+    }
 }
