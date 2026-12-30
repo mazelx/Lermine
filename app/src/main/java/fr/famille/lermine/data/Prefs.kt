@@ -45,7 +45,9 @@ class PrefsPositionStore(context: Context, private val activeProfile: () -> Stri
         onChange?.invoke()
     }
 
-    override fun isDone(id: String): Boolean = read(key(activeProfile(), id))?.done == true
+    override fun isDone(id: String): Boolean = isDoneFor(activeProfile(), id)
+
+    override fun isDoneFor(profileId: String, id: String): Boolean = read(key(profileId, id))?.done == true
 
     override fun markDone(id: String) = markDoneFor(activeProfile(), id)
 

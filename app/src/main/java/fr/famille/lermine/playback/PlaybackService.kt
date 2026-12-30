@@ -25,6 +25,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import fr.famille.lermine.LermineApp
 import fr.famille.lermine.MainActivity
 import fr.famille.lermine.data.DownloadStatus
+import fr.famille.lermine.data.Listened
 
 /**
  * Plays validated local files only; keeps playing with the screen off.
@@ -154,8 +155,9 @@ class PlaybackService : MediaLibraryService() {
             val items: List<MediaItem> = when {
                 parentId == ROOT && state.profiles.size > 1 ->
                     state.profiles.map { folder(CHILD + it.id, "${it.emoji} ${it.name}") }
-                parentId == ROOT -> state.profiles.firstOrNull()?.let { storiesOf(it.id) } ?: emptyList()
-                parentId.startsWith(CHILD) -> storiesOf(parentId.removePrefix(CHILD))
+                parentId == ROOT -> state.profiles.firstOrNull()?.let { listOf(it.id) }.orEmpty().flatMap { unheardThenFolder(it) }
+                parentId.startsWith(CHILD) -> unheardThenFolder(parentId.removePrefix(CHILD))
+                parentId.startsWith(HEARD) -> storiesOf(parentId.removePrefix(HEARD), heard = true)
                 else -> emptyList()
             }
             return Futures.immediateFuture(LibraryResult.ofItemList(ImmutableList.copyOf(items), params))
@@ -181,11 +183,16 @@ class PlaybackService : MediaLibraryService() {
         )
         .build()
 
+    private fun unheardThenFolder(profileId: String): List<MediaItem> =
+        storiesOf(profileId, heard = false) +
+            (if (storiesOf(profileId, heard = true).isEmpty()) emptyList() else listOf(folder(HEARD + profileId, "Déjà écoutées")))
+
     /** What child mode shows for this child: validated for them and downloaded. */
-    private fun storiesOf(profileId: String): List<MediaItem> {
+    private fun storiesOf(profileId: String, heard: Boolean): List<MediaItem> {
         val state = app.library.state.value
         return state.newestFirst(profileId)
             .filter { it.status == DownloadStatus.READY && app.library.audioFileFor(it.id).exists() }
+            .filter { Listened.isOver(app.positions.isDoneFor(profileId, it.id), app.positions.getFor(profileId, it.id)) == heard }
             .map { saved ->
                 val feedTitle = state.feeds.firstOrNull { it.url == saved.episode.feedUrl }?.title
                 MediaItem.Builder()
@@ -270,7 +277,8 @@ class PlaybackService : MediaLibraryService() {
     private fun savePosition(player: Player): Boolean {
         val id = player.currentMediaItem?.mediaId ?: return false
         if (!dirty || player.playbackState == Player.STATE_ENDED) return false
-        app.positions.setFor(owner, id, player.currentPosition)
+        if (Listened.nearEnd(player.currentPosition, player.duration)) app.positions.markDoneFor(owner, id)
+        else app.positions.setFor(owner, id, player.currentPosition)
         dirty = player.isPlaying
         return true
     }
@@ -283,6 +291,7 @@ class PlaybackService : MediaLibraryService() {
         if (player.playWhenReady || dirty || player.playbackState != Player.STATE_READY) return
         val id = player.currentMediaItem?.mediaId ?: return
         val stored = app.positions.getFor(owner, id)
+        if (stored == 0L && Listened.nearEnd(player.currentPosition, player.duration)) return
         if (kotlin.math.abs(stored - player.currentPosition) > 3_000) player.seekTo(stored)
     }
 
@@ -291,6 +300,7 @@ class PlaybackService : MediaLibraryService() {
     private companion object {
         const val ROOT = "root"
         const val CHILD = "child:"
+        const val HEARD = "heard:"
         const val SEP = "/"
     }
 

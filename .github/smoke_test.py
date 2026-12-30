@@ -302,8 +302,25 @@ def main(apk):
     time.sleep(2)
     assert media_state() == 2, f"Pause non prise en compte (état {media_state()})"
     shot("pause")
+
+    print("8b. Presque finie = écoutée, rangée dans « Déjà écoutées »")
+    x1, y1, x2, y2 = wait_for(desc="Avancer de 15 secondes", exact=True)["box"]
+    x, y = (x1 + x2) // 2, (y1 + y2) // 2
+    for _ in range(8):
+        adb("shell", f"for i in 1 2 3 4 5 6 7 8 9 10; do input tap {x} {y}; done")
+    time.sleep(2)
+    shot("fin")
     tap_text("Retour aux histoires")
     wait_for(text="Chercher une histoire")
+    wait_for(text="Déjà écoutées (1)")
+    ns = nodes()
+    assert find(text="Bestioles · ", ns=ns) is None, "L'histoire écoutée reste dans la liste"
+    assert find(text="Les Odyssées · ", ns=ns), "L'histoire non écoutée a disparu"
+    shot("non-ecoutees")
+    tap_text("Déjà écoutées (1)", exact=False)
+    wait_for(text="Bestioles · ")
+    wait_for(text="✓ Écoutée")
+    shot("deja-ecoutees")
 
     print("9. Suggestions et partage (mode parent)")
     tap(wait_for(desc="Mode parent", exact=True))
@@ -352,7 +369,7 @@ def main(apk):
     tap_text("Emma", exact=False)
     wait_for(text="Qui écoute ?")
     tap_text("Mon enfant")
-    wait_for(text="Bestioles · ")
+    wait_for(text="Les Odyssées · ")
 
     # Android Auto: the playback service is offered as a media library to the car.
     services = adb("shell", "dumpsys", "package", PKG, check=False)

@@ -223,4 +223,19 @@ class FamilySyncTest {
         assertEquals(expected, a.library.state.value.newestFirst(child).map { it.id })
         assertEquals(expected, b.library.state.value.newestFirst(child).map { it.id })
     }
+
+    @Test
+    fun almostFinishedCountsAsListened() {
+        val min = 60_000L
+        fun near(position: Long, duration: Long) = fr.famille.lermine.data.Listened.nearEnd(position, duration)
+        assertTrue(near(15 * min - 75_000, 15 * min))
+        assertFalse(near(13 * min, 15 * min))
+        assertTrue(near(5 * min - 20_000, 5 * min))
+        assertFalse(near(4 * min, 5 * min))
+        // One hour: 3 minutes at most, not 6.
+        assertFalse(near(55 * min, 60 * min))
+        assertTrue(near(58 * min, 60 * min))
+        assertFalse("Durée inconnue", near(5 * min, -1L))
+        assertFalse(near(0, 15 * min))
+    }
 }

@@ -65,6 +65,19 @@ data class LibraryState(
 @Serializable
 data class Position(val ms: Long, val at: Long, val done: Boolean = false)
 
+/** When a story counts as listened. */
+object Listened {
+    /**
+     * The last 10 % (credits, goodbye) needn't be heard, up to 3 minutes for long stories:
+     * 1 min 30 left on 15 minutes, 30 s on 5 minutes, 3 min on an hour.
+     */
+    fun nearEnd(positionMs: Long, durationMs: Long): Boolean =
+        durationMs > 0 && positionMs > 0 && durationMs - positionMs <= minOf(durationMs / 10, 3 * 60_000L)
+
+    /** Hidden from the main list, unless it is being listened to again. */
+    fun isOver(done: Boolean, positionMs: Long): Boolean = done && positionMs < 30_000
+}
+
 // ---- Family copy, stored as JSON strings in one Firestore document per family ----
 
 @Serializable
@@ -111,6 +124,7 @@ interface PositionStore {
 
     // Same, for the child who started the story (the active child may have changed since).
     fun getFor(profileId: String, id: String): Long = get(id)
+    fun isDoneFor(profileId: String, id: String): Boolean = isDone(id)
     fun setFor(profileId: String, id: String, ms: Long) = set(id, ms)
     fun markDoneFor(profileId: String, id: String) = markDone(id)
 }

@@ -3,6 +3,8 @@ package fr.famille.lermine.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import fr.famille.lermine.data.Listened
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.painterResource
 import fr.famille.lermine.R
 import androidx.compose.foundation.BorderStroke
@@ -336,13 +338,40 @@ private fun ColumnScope.EpisodeListContent(
             Text("Aucune histoire trouvée.", fontSize = 20.sp, textAlign = TextAlign.Center)
         }
     }
+    val revision by app.positionsRevision.collectAsStateWithLifecycle()
+    val (heard, unheard) = remember(filtered, revision) {
+        filtered.partition { Listened.isOver(app.positions.isDone(it.saved.id), app.positions.get(it.saved.id)) }
+    }
+    var showHeard by rememberSaveable { mutableStateOf(false) }
+    // A search looks everywhere: no need to unfold anything.
+    val open = showHeard || query.isNotBlank()
     LazyColumn(
         Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(filtered, key = { it.saved.id }) { ep ->
+        if (unheard.isEmpty() && heard.isNotEmpty() && query.isBlank()) {
+            item(key = "tout-ecoute") {
+                Text(
+                    "Bravo, tu as tout écouté ! 🎉", Modifier.fillMaxWidth().padding(24.dp),
+                    fontSize = 20.sp, textAlign = TextAlign.Center,
+                )
+            }
+        }
+        items(unheard, key = { it.saved.id }) { ep ->
             EpisodeRow(ep, selected = ep.saved.id == currentId, app = app) { onPlay(ep) }
+        }
+        if (heard.isNotEmpty()) {
+            if (query.isBlank()) {
+                item(key = "deja-ecoutees") {
+                    TextButton(onClick = { showHeard = !showHeard }, modifier = Modifier.fillMaxWidth()) {
+                        Text("${if (showHeard) "▾" else "▸"} Déjà écoutées (${heard.size})", fontSize = 18.sp)
+                    }
+                }
+            }
+            if (open) items(heard, key = { it.saved.id }) { ep ->
+                EpisodeRow(ep, selected = ep.saved.id == currentId, app = app) { onPlay(ep) }
+            }
         }
     }
 }
